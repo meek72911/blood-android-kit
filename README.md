@@ -1,5 +1,7 @@
 # Blood Android Kit
 
+[Blood Shield · optional security module](shield/README.md) · [Test coverage and limitations](shield/TESTING.md)
+
 **Experimental Android SDK and developer CLI for the Blood programming language.**
 
 Alpha 0.3.1 · Android ARM64 · Linux x86-64 build host

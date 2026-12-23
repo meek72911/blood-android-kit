@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "profile": "custom",
+  "modules": [
+    "backup",
+    "sharing",
+    "approval",
+    "database"
+  ]
+}

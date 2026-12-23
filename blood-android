@@ -17,10 +17,12 @@ Blood Android SDK alpha (desktop/cloud only)
   ./blood-android check-host            synthetic host checks; no phone used
   ./blood-android check-blood           whole SDK Blood VM tests/typecheck
   ./blood-android check-android         compile combined Java adapter SDK35
+  ./blood-android shield --help          optional offline Shield toolkit
   ./blood-android modules               verified feature matrix
 Use README.md for pinned prerequisites and private signing guidance.
 EOF
  ;;
+ shield) shift; exec python3 -B "$ROOT/shield/cli.py" "$@" ;;
  device) shift; exec "$ROOT/testing/blood-android-test" "$@" ;;
  check-host) exec "$ROOT/verify/run.sh" host ;;
  check-blood) exec "$ROOT/verify/run.sh" blood ;;

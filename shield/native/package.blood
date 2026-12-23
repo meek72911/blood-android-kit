@@ -1,0 +1,4 @@
+Package {
+    name: "shield_policy"
+    ffi: Ffi { symbols: ["Java_local_shield_Policy_validate"] }
+}

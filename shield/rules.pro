@@ -1,0 +1,7 @@
+-keep public class local.shield.** extends android.app.Activity { *; }
+-keep public class local.shield.** extends android.content.ContentProvider { *; }
+-keep class local.shield.Policy { *; }
+-keepattributes SourceFile,LineNumberTable,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
+-dontobfuscate
+-keep class local.shield.Vault { private static native int moveNew(byte[],byte[]); }

@@ -1,0 +1,30 @@
+namespace shield_policy
+
+@derive(Copy, Eq)
+pub enum Decision { Accept, Version, Profile, Limit }
+
+// Wire IDs describe closed reference integrations, not an authorization token.
+pub fn check(version: i32, modules: i32, size: i32) -> Decision {
+    if version != 1 { return .Version }
+    if modules != 0 && modules != 31 && modules != 32 && modules != 64 { return .Profile }
+    if size < 0 || size > 8388608 || modules == 0 && size != 0 { return .Limit }
+    .Accept
+}
+
+@export("Java_local_shield_Policy_validate")
+pub fn validate(env: u64, class_ref: u64, version: i32, modules: i32, size: i32) -> i32 {
+    match check(version, modules, size) {
+        .Accept => 0
+        .Version => 1
+        .Profile => 2
+        .Limit => 3
+    }
+}
+test "closed policy" {
+    assert check(1,0,0) == .Accept
+    assert check(1,31,8388608) == .Accept
+    assert check(2,31,1) == .Version
+    assert check(1,1,1) == .Profile
+    assert check(1,0,1) == .Limit
+    assert check(1,31,8388609) == .Limit
+}
