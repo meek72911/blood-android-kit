@@ -1,0 +1,27 @@
+Package {
+    name: "android.ui.template"
+    entry: "android.ui.template.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.android", source: .Blood, allow_ffi: true }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "ANativeActivity_onCreate", "sdk_ui_native_create",
+            "blood_android_open", "blood_android_close", "blood_android_event", "blood_android_snapshot",
+            "sdk_ui_insets", "sdk_ui_config", "sdk_ui_dialog", "sdk_ui_dialog_result", "sdk_ui_toast",
+            "sdk_ui_wake", "Java_local_blood_sdk_diagnostic_UiTemplateActivity_nativeWake",
+            "Java_local_blood_sdk_diagnostic_UiLane_nativeContracts"
+        ]
+        common: Link {
+            c_sources: [
+                "android/host/native_activity.c", "android/host/vulkan_android.c",
+                "android/host/vulkan_text_android.c", "android/host/text_android.c",
+                "android/host/text_atlas_android.c", "android/host/bootstrap_android.c"
+            ]
+            include_dirs: ["android"]
+            c_flags: ["-std=c23"]
+            libs: ["android", "log", "m", "dl"]
+        }
+    }
+}

@@ -1,0 +1,86 @@
+// Explicit scoped camera output, designated NFC fixture and bounded audio controls.
+namespace android.media.device
+@derive(std.Json)
+pub struct ScopedData {
+    pub saved: bool
+    pub width: i64
+    pub height: i64
+    pub size: i64
+    pub marker: bool
+    pub written: bool
+    pub played: bool
+    pub paused: bool
+    pub seeked: bool
+    pub stopped: bool
+    pub focus: bool
+    pub cancelled: bool
+    pub connected: bool
+    pub read: bool
+    pub disconnected: bool
+}
+@derive(std.Json)
+pub struct ScopedReply {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+    pub data: ScopedData
+}
+@derive(std.Json)
+pub struct ScopedRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub consent: bool
+    pub base64: str
+}
+pub fn scoped_kind(op: u32) -> str {
+    match op {
+        122 => "media_camera_fullres"
+        123 => "media_nfc_read_fixture"
+        124 => "media_nfc_write_fixture"
+        125 => "media_audio_controls"
+        126 => "media_scoped_cancel"
+        127 => "media_ble_fixture"
+        _ => ""
+    }
+}
+pub fn decode_scoped(raw: str,id: str,op:u32) -> Option<ScopedReply> {
+    if !valid_id(id)||raw.len()>android.bridge.MAX_EVENT||scoped_kind(op).is_empty(){return .None}
+    let r=std.json.decode<ScopedReply>(raw) catch {std.json.Bad {..}=>{return .None}}
+    if r.request_id!=id||r.kind!=scoped_kind(op)||r.message.len()>128{return .None}
+    if !(r.status=="ok"||r.status=="cancelled"||r.status=="denied"||r.status=="unavailable"||r.status=="invalid"||r.status=="error"){return .None}
+    if r.data.width<0||r.data.width>65535||r.data.height<0||r.data.height>65535||r.data.size<0||r.data.size>134217728{return .None}
+    if r.data.saved&&(r.data.width<1||r.data.height<1||r.data.size<1){return .None}
+    .Some(move r)
+}
+pub fn full_resolution_camera(id:str,consent:bool)->bool needs {android.bridge.Platform}{valid_id(id)&&consent&&android.bridge.send_json(122,ScopedRequest{request_id:id.clone(),consent,base64:""})}
+pub fn read_designated_nfc_fixture(id:str,consent:bool)->bool needs {android.bridge.Platform}{valid_id(id)&&consent&&android.bridge.send_json(123,ScopedRequest{request_id:id.clone(),consent,base64:""})}
+pub fn write_designated_nfc_fixture(id:str,consent:bool)->bool needs {android.bridge.Platform}{valid_id(id)&&consent&&android.bridge.send_json(124,ScopedRequest{request_id:id.clone(),consent,base64:""})}
+pub fn muted_audio_controls(id:str,base64:str,consent:bool)->bool needs {android.bridge.Platform}{valid_id(id)&&consent&&valid_fixture(base64)&&android.bridge.send_json(125,ScopedRequest{request_id:id.clone(),consent,base64:base64.clone()})}
+pub fn cancel_scoped(id:str,target:str)->bool needs {android.bridge.Platform}{valid_id(id)&&valid_id(target)&&id!=target&&android.bridge.send_json(126,CancelRequest{request_id:id.clone(),target_request_id:target.clone()})}
+test "scoped operation routing boundaries" {
+    assert scoped_kind(122)=="media_camera_fullres"&&scoped_kind(124)=="media_nfc_write_fixture"&&scoped_kind(126)=="media_scoped_cancel"&&scoped_kind(128).is_empty()
+}
+
+@derive(std.Json)
+pub struct BleFixtureRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub consent: bool
+    pub address: str
+    pub write: bool
+}
+pub fn valid_ble_address(address: str) -> bool {
+    if address.len()!=17 {return false}
+    for i in 0..17 {
+        let b=address.byte(i)
+        if i%3==2 { if b!=58{return false} }
+        else if !(b>=48&&b<=57||b>=65&&b<=70){return false}
+    }
+    true
+}
+pub fn ble_fixture(id:str,address:str,write:bool,consent:bool)->bool needs {android.bridge.Platform}{
+    valid_id(id)&&consent&&valid_ble_address(address)&&android.bridge.send_json(127,BleFixtureRequest{request_id:id.clone(),consent,address:address.clone(),write})
+}
+test "explicit uppercase Bluetooth fixture address shape" {
+    assert valid_ble_address("AA:BB:CC:DD:EE:FF")
+    assert !valid_ble_address("aa:bb:cc:dd:ee:ff")&&!valid_ble_address("invalid")
+}

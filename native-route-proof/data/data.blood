@@ -1,0 +1,278 @@
+// Typed Android data/network/background requests.
+// Java host adapter implements the platform services; no Blood TLS or raw JNI.
+namespace android.data
+
+@derive(Copy, Eq)
+pub enum Status { Ok, Cancelled, Denied, Unavailable, Invalid, Error, NotAuthenticated }
+@derive(Copy, Eq)
+pub enum Kind { PrefGet, PrefPut, PrefRemove, DbGet, DbPut, DbRemove, DbKeys, DbBatch, Connectivity, HttpsGet, Download, Progress, Share, Notify, NotifyCancel, Schedule, ScheduleCancel, Cancel, Capabilities, DownloadRead, DownloadRemove, Error }
+
+@derive(std.Json)
+pub struct Basic { @std.Json(rename: "requestId") pub request_id: str }
+@derive(std.Json)
+pub struct KeyRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub key: str
+}
+@derive(std.Json)
+pub struct ValueRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub key: str
+    pub value: str
+}
+@derive(std.Json)
+pub struct ListRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub after: str
+    pub limit: u64
+}
+@derive(std.Json)
+pub struct Row {
+    pub key: str
+    pub value: str
+}
+@derive(std.Json)
+pub struct BatchRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub rows: Vec<Row>
+}
+@derive(std.Json)
+pub struct HttpsRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub url: str
+    @std.Json(rename: "timeoutMs") pub timeout_ms: u64
+    @std.Json(rename: "maxBytes") pub max_bytes: u64
+}
+@derive(std.Json)
+pub struct Target {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "targetRequestId") pub target_id: str
+}
+@derive(std.Json)
+pub struct ShareRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub title: str
+    pub value: str
+}
+@derive(std.Json)
+pub struct Notice {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "notificationId") pub notification_id: u64
+    pub title: str
+    pub value: str
+}
+@derive(std.Json)
+pub struct NoticeId {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "notificationId") pub notification_id: u64
+}
+@derive(std.Json)
+pub struct ScheduleRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "notificationId") pub notification_id: u64
+    pub title: str
+    pub value: str
+    @std.Json(rename: "delayMs") pub delay_ms: u64
+}
+@derive(std.Json)
+pub struct CachedRead {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+    pub offset: u64
+    @std.Json(rename: "maxBytes") pub max_bytes: u64
+}
+@derive(std.Json)
+pub struct CachedHandle {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+}
+@derive(std.Json)
+pub struct Data {
+    pub found: bool
+    pub value: str
+    pub keys: Vec<str>
+    pub connected: bool
+    pub validated: bool
+    pub metered: bool
+    @std.Json(rename: "httpCode") pub http_code: u64
+    @std.Json(rename: "byteCount") pub byte_count: u64
+    @std.Json(rename: "bodyBase64") pub body_base64: str
+    pub handle: str
+    pub accepted: bool
+    @std.Json(rename: "networkPermission") pub network_permission: bool
+    @std.Json(rename: "notificationsAllowed") pub notifications_allowed: bool
+    @std.Json(rename: "hasMore") pub has_more: bool
+    @std.Json(rename: "rowCount") pub row_count: u64
+}
+@derive(std.Json)
+pub struct Wire {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+    pub data: Data
+}
+pub struct Result {
+    pub request_id: str
+    pub kind: Kind
+    pub status: Status
+    pub message: str
+    pub data: Data
+}
+pub fn id(s: str) -> bool { android.bridge.mobile.valid_id(s) }
+pub fn valid_http(url: str, timeout_ms: u64, max_bytes: u64, download: bool) -> bool {
+    url.starts_with("https://") && url.len() <= 2048 &&
+    !url.contains("@") && !url.contains("#") &&
+    timeout_ms >= 1000 && timeout_ms <= 30000 && max_bytes > 0 &&
+    max_bytes <= (if download { 8388608 } else { 98304 })
+}
+// Decode a GET or cache chunk body and verify its byte count.
+pub fn body_bytes(encoded: str, count: u64) -> Option<Vec<u8>> {
+    if count > 98304 || encoded.len() != ((count + 2) / 3) * 4 { return .None }
+    let bytes = std.enc.base64_decode_vec(std.bytes.of_str(encoded), std.enc.Base64.Standard) catch { std.Malformed { .. } => { return .None } }
+    if bytes.len() != count { return .None }
+    .Some(bytes)
+}
+pub fn decode(raw: str, expected_id: str, expected_kind: Kind) -> Option<Result> {
+    if raw.len() > android.bridge.MAX_EVENT || !id(expected_id) { return .None }
+    let r = std.json.decode<Wire>(raw) catch { std.json.Bad { .. } => { return .None } }
+    if r.request_id != expected_id { return .None }
+    let status = match r.status {
+        "ok" => Status.Ok
+        "cancelled" => Status.Cancelled
+        "denied" => Status.Denied
+        "unavailable" => Status.Unavailable
+        "invalid" => Status.Invalid
+        "error" => Status.Error
+        "not_authenticated" => Status.NotAuthenticated
+        _ => { return .None }
+    }
+    let kind = match r.kind {
+        "pref_get" => Kind.PrefGet
+        "pref_put" => Kind.PrefPut
+        "pref_remove" => Kind.PrefRemove
+        "db_get" => Kind.DbGet
+        "db_put" => Kind.DbPut
+        "db_remove" => Kind.DbRemove
+        "db_keys" => Kind.DbKeys
+        "db_batch" => Kind.DbBatch
+        "connectivity" => Kind.Connectivity
+        "https_get" => Kind.HttpsGet
+        "download" => Kind.Download
+        "progress" => Kind.Progress
+        "share" => Kind.Share
+        "notify" => Kind.Notify
+        "notify_cancel" => Kind.NotifyCancel
+        "schedule" => Kind.Schedule
+        "schedule_cancel" => Kind.ScheduleCancel
+        "cancel" => Kind.Cancel
+        "capabilities" => Kind.Capabilities
+        "download_read" => Kind.DownloadRead
+        "download_remove" => Kind.DownloadRemove
+        "error" => Kind.Error
+        _ => { return .None }
+    }
+    if kind != expected_kind || r.data.value.len() > 2048 || r.data.keys.len() > 100 || r.message.len() > 512 ||
+       r.data.http_code > 599 || r.data.byte_count > 8388608 || r.data.body_base64.len() > 131072 ||
+       r.data.row_count > 16 { return .None }
+    for k in r.data.keys { if !id(k) { return .None } }
+    if status == .Ok && kind == .Download && !id(r.data.handle) { return .None }
+    if status == .Ok && kind == .DownloadRead && r.data.byte_count > 8192 { return .None }
+    if status == .Ok && (kind == .HttpsGet || kind == .DownloadRead) && body_bytes(r.data.body_base64,r.data.byte_count).is_none() { return .None }
+    .Some(Result { request_id: move r.request_id, kind, status, message: move r.message, data: move r.data })
+}
+pub fn pref_get(rid: str, key: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && android.bridge.send_json(200, KeyRequest { request_id: rid.clone(), key: key.clone() })
+}
+pub fn pref_put(rid: str, key: str, value: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && value.len() <= 2048 && android.bridge.send_json(201, ValueRequest { request_id: rid.clone(), key: key.clone(), value: value.clone() })
+}
+pub fn pref_remove(rid: str, key: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && android.bridge.send_json(202, KeyRequest { request_id: rid.clone(), key: key.clone() })
+}
+pub fn db_get(rid: str, key: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && android.bridge.send_json(203, KeyRequest { request_id: rid.clone(), key: key.clone() })
+}
+pub fn db_put(rid: str, key: str, value: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && value.len() <= 2048 && android.bridge.send_json(204, ValueRequest { request_id: rid.clone(), key: key.clone(), value: value.clone() })
+}
+pub fn db_remove(rid: str, key: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(key) && android.bridge.send_json(205, KeyRequest { request_id: rid.clone(), key: key.clone() })
+}
+pub fn db_keys(rid: str, after: str, limit: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && (after.is_empty() || id(after)) && limit >= 1 && limit <= 100 && android.bridge.send_json(206, ListRequest { request_id: rid.clone(), after: after.clone(), limit })
+}
+pub fn db_batch(rid: str, move rows: Vec<Row>) -> bool needs { android.bridge.Platform } {
+    if !id(rid) || rows.is_empty() || rows.len() > 16 { return false }
+    for row in rows { if !id(row.key) || row.value.len() > 2048 { return false } }
+    android.bridge.send_json(207, BatchRequest { request_id: rid.clone(), rows: move rows })
+}
+pub fn connectivity(rid: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && android.bridge.send_json(208, Basic { request_id: rid.clone() })
+}
+pub fn https_get(rid: str, url: str, timeout_ms: u64, max_bytes: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && valid_http(url,timeout_ms,max_bytes,false) && android.bridge.send_json(209, HttpsRequest { request_id: rid.clone(), url: url.clone(), timeout_ms, max_bytes })
+}
+pub fn download(rid: str, url: str, timeout_ms: u64, max_bytes: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && valid_http(url,timeout_ms,max_bytes,true) && android.bridge.send_json(210, HttpsRequest { request_id: rid.clone(), url: url.clone(), timeout_ms, max_bytes })
+}
+pub fn progress(rid: str, target_id: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(target_id) && android.bridge.send_json(211, Target { request_id: rid.clone(), target_id: target_id.clone() })
+}
+pub fn share_text(rid: str,title: str,value: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && title.len() <= 128 && value.len() <= 2048 && android.bridge.send_json(212, ShareRequest { request_id: rid.clone(), title: title.clone(), value: value.clone() })
+}
+pub fn notify(rid: str, notification_id: u64, title: str, value: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && notification_id > 0 && notification_id <= 2147483647 && !title.is_empty() && title.len() <= 128 && value.len() <= 512 &&
+    android.bridge.send_json(213, Notice { request_id: rid.clone(), notification_id, title: title.clone(), value: value.clone() })
+}
+pub fn notify_cancel(rid: str,notification_id: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && notification_id > 0 && notification_id <= 2147483647 && android.bridge.send_json(214, NoticeId { request_id: rid.clone(), notification_id })
+}
+pub fn schedule_notice(rid: str,notification_id: u64,title: str,value: str,delay_ms: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && notification_id > 0 && notification_id <= 65535 && !title.is_empty() && title.len() <= 128 && value.len() <= 512 && delay_ms >= 1000 && delay_ms <= 86400000 &&
+    android.bridge.send_json(215, ScheduleRequest { request_id: rid.clone(), notification_id, title: title.clone(), value: value.clone(), delay_ms })
+}
+pub fn schedule_cancel(rid: str,notification_id: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && notification_id > 0 && notification_id <= 65535 && android.bridge.send_json(216, NoticeId { request_id: rid.clone(), notification_id })
+}
+pub fn cancel(rid: str,target_id: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(target_id) && rid != target_id && android.bridge.send_json(217, Target { request_id: rid.clone(), target_id: target_id.clone() })
+}
+pub fn capabilities(rid: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && android.bridge.send_json(218, Basic { request_id: rid.clone() })
+}
+pub fn download_read(rid: str,handle: str,offset: u64,max_bytes: u64) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(handle) && offset <= 8388608 && max_bytes >= 1 && max_bytes <= 8192 &&
+    android.bridge.send_json(219, CachedRead { request_id: rid.clone(), handle: handle.clone(), offset, max_bytes })
+}
+pub fn download_remove(rid: str,handle: str) -> bool needs { android.bridge.Platform } {
+    id(rid) && id(handle) && android.bridge.send_json(220, CachedHandle { request_id: rid.clone(), handle: handle.clone() })
+}
+test "typed URL limits and request IDs" {
+    assert valid_http("https://example.test/download",1000,98304,false)
+    assert valid_http("https://example.test/download",30000,8388608,true)
+    assert !valid_http("http://example.test",1000,1,false)
+    assert !valid_http("https://user@example.test",1000,1,false)
+    assert !valid_http("https://example.test",999,1,false)
+    assert !valid_http("https://example.test",1000,98305,false)
+    assert !id("../file") && id("opaque_file-1")
+}
+test "canonical result rejects stale IDs, unknown status and mismatched kinds" {
+    let raw = "{\"requestId\":\"r1\",\"kind\":\"pref_get\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"found\":true,\"value\":\"cream\",\"keys\":[],\"connected\":false,\"validated\":false,\"metered\":false,\"httpCode\":0,\"byteCount\":0,\"bodyBase64\":\"\",\"handle\":\"\",\"accepted\":false,\"networkPermission\":false,\"notificationsAllowed\":false,\"hasMore\":false,\"rowCount\":0}}"
+    let .Some(r)=decode(raw,"r1",.PrefGet) else { assert false; return }
+    assert r.data.value == "cream" && r.data.found && r.status == .Ok
+    assert decode(raw,"stale",.PrefGet).is_none()
+    assert decode(raw,"r1",.DbGet).is_none()
+    assert decode(raw.replace("\"ok\"","\"nonsense\""),"r1",.PrefGet).is_none()
+    assert decode(raw.replace("\"byteCount\":0","\"byteCount\":8388609"),"r1",.PrefGet).is_none()
+}
+
+test "base64 byte transport is checked against the announced length" {
+    let .Some(raw)=body_bytes("YWJj",3) else { assert false; return }
+    assert raw.len()==3 && raw[0]==97 && raw[2]==99
+    assert body_bytes("YWJj",2).is_none()
+    assert body_bytes("!!!!",3).is_none()
+    assert body_bytes("",0).is_some()
+    assert body_bytes("",98305).is_none()
+}

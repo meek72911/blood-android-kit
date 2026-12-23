@@ -1,0 +1,53 @@
+// Generic bounded NativeActivity platform-request/event transport.
+// App adapters define typed opcodes and JSON schemas above this transport.
+namespace android.bridge
+
+pub const MAX_EVENT: u64 = 524288
+pub const MAX_REQUEST: u64 = 4096
+
+pub extern service Platform {
+    fn request(op: u32, payload: [u8]) -> i32 = "blood_bridge_request"
+    fn poll(mut output: [u8]) -> i32 = "blood_bridge_poll"
+}
+
+pub fn send(op: u32, payload: str) -> bool needs { Platform } {
+    if op == 0 || payload.len() > MAX_REQUEST { return false }
+    let bytes = std.bytes.of_str(payload)
+    Platform.request(op, bytes) == 1
+}
+
+// 0 = no event, -1 = JNI/transport error, -2 = oversized response (discarded).
+// The caller owns buffer storage and MUST treat negative returns as failure.
+pub fn receive(mut output: [u8]) -> i32 needs { Platform } {
+    if output.len() < MAX_EVENT { return -2 }
+    Platform.poll(mut output)
+}
+
+// Typed, bounded receive status for reusable clients.
+@derive(Copy, Eq)
+pub enum Receive { Idle, Data(u64), Unavailable, TooLarge }
+pub fn classify(count: i32) -> Receive {
+    if count == 0 { return .Idle }
+    if count == -2 || count > MAX_EVENT.to_i32() { return .TooLarge }
+    if count < 0 { return .Unavailable }
+    .Data(count.to_u64())
+}
+pub fn receive_result(mut output: [u8]) -> Receive needs { Platform } {
+    classify(receive(mut output))
+}
+pub fn send_json<T: std.Json>(op: u32, value: T) -> bool needs { Platform } {
+    send(op, std.json.encode(value))
+}
+test "bounded native transport status classification" {
+    assert classify(0) == .Idle
+    assert classify(-1) == .Unavailable
+    assert classify(-2) == .TooLarge
+    assert classify(524289) == .TooLarge
+    assert classify(524288) == .Data(524288)
+}
+
+// Diagnostic JNI scope; never retains Activity or JNIEnv past the native call.
+pub extern service ExplicitScope {
+    fn enter(env: u64, host: u64) -> i32 = "blood_bridge_scope_enter"
+    fn leave() = "blood_bridge_scope_leave"
+}

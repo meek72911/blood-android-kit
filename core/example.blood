@@ -1,0 +1,97 @@
+// Independent core protocol consumer. UI should call these only from explicit
+// user gestures, not automatically on Activity resume. No Family Vault logic.
+namespace android.core.example
+
+pub struct Flow {
+    pub next: u64 = 1
+    pub pending: str = ""
+    pub instance: str = ""
+    pub epoch: u64 = 0
+    pub handle: str = ""
+    pub stream: str = ""
+    pub byte_count: u64 = 0
+    pub eof: bool = false
+}
+pub fn Flow.issue(mut f: Flow) -> str {
+    let id = "core_${f.next}"
+    f.next += 1
+    f.pending = id.clone()
+    id
+}
+pub fn Flow.reset_scope(mut f: Flow) {
+    f.handle = ""
+    f.stream = ""
+    f.byte_count = 0
+    f.eof = false
+}
+pub fn Flow.probe(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() { return false }
+    let id = f.issue()
+    if android.core.lifecycle(id) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.choose_file(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() || f.epoch == 0 { return false }
+    let id = f.issue()
+    if android.core.pick_open(id,"*/*",false) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.open_read(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() || f.handle.is_empty() || !f.stream.is_empty() { return false }
+    let id = f.issue()
+    if android.core.open_read(id,f.handle) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.read(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() || f.stream.is_empty() || f.eof { return false }
+    let id = f.issue()
+    if android.core.read_chunk(id,f.stream,4096) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.close_stream(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() || f.stream.is_empty() { return false }
+    let id = f.issue()
+    if android.core.close_stream(id,f.stream) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.accept(mut f: Flow, raw: str) -> bool {
+    let .Some(event) = android.core.decode(raw,f.pending) else { return false }
+    // A new Activity instance or lifecycle epoch invalidates every previous handle.
+    if f.instance != event.data.instance_id || f.epoch != event.data.epoch {
+        f.reset_scope()
+        f.instance = event.data.instance_id.clone()
+        f.epoch = event.data.epoch
+    }
+    f.pending = ""
+    if event.status == .Denied || event.status == .Cancelled || event.status == .Unavailable || !event.data.resumed {
+        f.reset_scope()
+        return true
+    }
+    if event.status != .Ok { return true }
+    if event.kind == .Document && event.data.items.len() == 1 {
+        f.handle = event.data.items[0].handle.clone()
+    }
+    if event.kind == .Stream {
+        f.stream = event.data.stream.clone()
+        f.byte_count = event.data.byte_count
+        f.eof = event.data.eof
+        // This demonstration reports cumulative byte count only; it never saves,
+        // logs or forwards event.data.base64 private bytes.
+    }
+    true
+}
+test "independent core consumer discards stale and invalidated state" {
+    let f = Flow { pending: "a1", instance: "old", epoch: 1, handle: "old_handle", stream: "old_stream", byte_count: 9 }
+    let data = "{\"displayName\":\"\",\"mime\":\"\",\"size\":0,\"handle\":\"\",\"canAuthenticate\":true,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"\",\"byteCount\":0,\"instanceId\":\"new\",\"epoch\":2,\"configurationEpoch\":1,\"sdk\":35,\"resumed\":true,\"authenticated\":false,\"permission\":\"\",\"granted\":false,\"declared\":false,\"shouldShowRationale\":false,\"items\":[],\"stream\":\"\",\"base64\":\"\",\"eof\":false}"
+    let raw = "{\"requestId\":\"a1\",\"kind\":\"lifecycle\",\"status\":\"ok\",\"message\":\"\",\"data\":$data}"
+    assert !f.accept(raw.replace("a1","wrong"))
+    assert f.handle == "old_handle"
+    assert f.accept(raw)
+    assert f.instance == "new" && f.epoch == 2
+    assert f.handle.is_empty() && f.stream.is_empty() && f.byte_count == 0
+}

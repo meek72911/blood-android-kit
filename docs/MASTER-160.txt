@@ -1,0 +1,164 @@
+BLOOD ANDROID KIT — PLANNED RELEASE ACCEPTANCE MATRIX
+160 numbered acceptance cases; not a claim that any or all pass.
+Host fixtures, platform build, physical device and feature completeness require distinct evidence.
+
+001 Native Blood typed checks (mask 31)
+002 Core capability schema
+003 Activity lifecycle/API level
+004 Disallowed permission rejected
+005 Notification permission probe
+006 Media capability schema
+007 Data capability schema
+008 Connectivity state
+009 Accessibility service availability
+010 Preferences write
+011 Preferences exact read
+012 Preferences remove
+013 Preferences absence
+014 SQLite atomic batch
+015 SQLite exact row A
+016 SQLite exact row B
+017 Duplicate batch rejected
+018 Invalid batch leaves row unchanged
+019 Remove SQLite row A
+020 Remove SQLite row B
+021 SQLite absence
+022 Invalid cache handle rejected
+023 Unsafe HTTP rejected
+024 Cancel nonexistent request rejected
+025 Unsupported opcode rejected
+026 Presence authentication
+027 Android Keystore synthetic round-trip
+028 Create scoped dummy file
+029 Open scoped output stream
+030 Write dummy bytes
+031 Flush and close output
+032 Release document handle
+033 File picker returns scoped handle
+034 Release picked handle (no content read)
+035 Haptic API + physical confirmation
+036 Clipboard synthetic write (paste not verified)
+037 Notification permission
+038 Post synthetic notification
+039 Cancel synthetic notification
+040 Actual HTTPS GET
+041 HTTPS private cache download
+042 Bounded cache bytes read
+043 Remove cache bytes
+044 Camera thumbnail callback
+045 Camera preview metadata
+046 Bounded thumbnail conversion
+047 Release camera preview
+048 Duplicate request ID cannot poison original response
+049 Stale response cannot satisfy later request
+050 Oversized request rejected safely
+051 Malformed UTF8/JSON rejected
+052 Wrong result fields rejected by typed caller
+053 Busy second operation refused without dispatch
+054 Active cancellation: exactly one terminal result
+055 Wrong cancellation leaves original intact
+056 Terminal queue backpressure, no dropped accepted result
+057 Media callback pause/resume fencing, no background payload
+058 Notification denial/retry/rationale
+059 Undeclared permission stays unavailable
+060 API30 unsupported notification permission handled
+061 File picker cancellation, no read
+062 Read actual chosen dummy file bytes and EOF
+063 Multi-select distinct scoped handles
+064 Pick folder and enumerate direct children
+065 Create fresh child in writable folder
+066 Reject write to read-only handle
+067 Stream/handle limits and recursive release
+068 Biometric/credential cancel, no authorization
+069 Auth expiry/lock rejects key roundtrip
+070 Resume does not reveal previous payload
+071 Rotation during file picker
+072 Process restart invalidates old handles/request IDs
+073 Screen off during camera callback discards result
+074 Camera timeout releases request and rejects late result
+075 RESULT_OK without thumbnail returns explicit error
+076 Pause during IO cancels/fences worker
+077 H+D No secrets/private content in logs or backup
+078 Offline status and safe request failure
+079 Invalid TLS certificate rejected
+080 HTTP redirect refused
+081 Response over byte cap rejected
+082 Slow download canceled with no completed cache file
+083 Bounded progress and terminal response
+084 Invalid offset/chunk rejected
+085 Preference quota/key bounds
+086 SQLite pagination boundaries
+087 Scheduled test notification cancellation
+088 Clean pinned-toolchain doctor, no daemon
+089 Fresh new project compiles end-to-end
+090 APK package, min/target SDK, ABI and signer
+091 Same signer upgrade preserves synthetic data
+092 Actual 16 KiB Android runtime install/launch/API test
+093 API30 Android runtime smoke
+094 API35 Android runtime smoke
+095 API37 full patched SDK smoke
+096 Linked NativeActivity + typed Blood core/media/data routing
+097 ADB install/run on explicit authorized test device
+098 Sanitized device logcat/test-runner output
+099 Real startup/RAM/CPU repeatable measurements
+100 Actual frame timing and jank profile
+101 Full Blood-native UI template renders
+102 Touch, gesture, scroll and hit testing
+103 Text input/IME focus and lifecycle
+104 Responsive layout, rotation, insets, edge-to-edge
+105 Android navigation/back/predictive back
+106 Dark/light theme and dynamic font scaling
+107 Screen-reader semantics and focus order
+108 Switch/keyboard navigation and accessibility
+109 Native dialogs, toasts and errors
+110 GPU surfaces/resources lifecycle
+111 Shader/render fallback for unsupported GPU
+112 Animation/frame pacing stability under load
+113 Photo selection and real image decode/metadata
+114 Video selection, decode and dummy thumbnail
+115 Audio selection/metadata/playback
+116 Full-resolution camera capture to scoped output
+117 Camera preview stream, lens switch, orientation
+118 Audio recording with explicit permission
+119 Playback pause/seek/stop and audio focus
+120 Media permission revoke during operation
+121 Media export/transcode correctness
+122 A/V sync and sustained capture verification
+123 Coarse location consent and result
+124 Fine location opt-in and revocation
+125 Disabled location handled without tracking
+126 Bluetooth permission/availability
+127 Bluetooth test-accessory discovery
+128 Bluetooth connect/read-write/disconnect
+129 NFC capability/dummy tag read
+130 NFC write with explicit test-tag approval
+131 Bounded sensor readings and start/stop
+132 Sensor pause/revoke stops callbacks
+133 Battery/thermal observer and lifecycle cleanup
+134 Typed device capabilities across supported OS/ABIs
+135 WebSocket fixture connection/send/receive
+136 Reconnect/retry/backoff with deterministic failures
+137 Secure auth/token lifecycle (test credentials only)
+138 Resumable download integrity after interruption
+139 Explicit opt-in upload to synthetic endpoint
+140 Typed app-to-app Intent/IPC, deny untrusted caller
+141 Authorized background jobs and restart safety
+142 Scoped cloud read/write/close + offline errors
+143 Reviewed encrypted app record storage/access
+144 Keystore rotation/revoke/restore and tamper rejection
+145 One-command integrated multi-module scaffold
+146 SDK manifest merge and permission conflict checks
+147 Gradle/AndroidX interoperability sample
+148 Reusable test runner with machine-readable results
+149 Android instrumentation and actual UI automation
+150 Emulator orchestration and fixture isolation
+151 Perfetto/Jank trace and repeatable report
+152 Crash/ANR capture with secret/PII redaction
+153 Safe debug/live-reload with explicit device selection
+154 Actual battery/energy and sustained-run regression profiling
+155 Reproducible fresh pinned-dependency build
+156 SBOM, licensing, attribution, checksums, secret scan
+157 Signing-key safety, update compatibility, rollback policy
+158 CI platform/device matrix and regression gate
+159 Independent application SDK consumer integration
+160 End-to-end reliability/security benchmark + independent review

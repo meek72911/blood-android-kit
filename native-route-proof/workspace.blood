@@ -1,0 +1,1 @@
+Workspace { members: ["bridge", "core", "media", "data", "app"] }

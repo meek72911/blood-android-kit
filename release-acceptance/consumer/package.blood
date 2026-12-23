@@ -1,0 +1,10 @@
+Package {
+    name: "release_consumer"
+    deps: [
+        Dep { name: "android.bridge", allow_ffi: true },
+        Dep { name: "android.core", allow_ffi: true },
+        Dep { name: "android.media.device", allow_ffi: true },
+        Dep { name: "android.data", allow_ffi: true },
+        Dep { name: "android.integration", allow_ffi: true }
+    ]
+}

@@ -1,0 +1,90 @@
+namespace sdk_diagnostic
+
+// All inputs are synthetic constants. No platform requests or user data.
+pub fn tests_mask() -> i32 {
+    let result: i32 = 0
+    if android.bridge.classify(0) == .Idle && android.bridge.classify(-1) == .Unavailable && android.bridge.classify(-2) == .TooLarge && android.bridge.classify(524288) == .Data(524288) && android.bridge.classify(524289) == .TooLarge { result += 1 }
+    if android.core.valid_id("request-1") && !android.core.valid_id("../path") && android.core.valid_name("Report.pdf") && !android.core.valid_name("../report") && android.core.valid_mime("application/pdf",false) && !android.core.valid_mime("*/*",false) && android.core.base64_valid("YWJj",3) && !android.core.base64_valid("YWJj",2) { result += 2 }
+    if core_wire() { result += 4 }
+    if media_wire() { result += 8 }
+    if data_wire() { result += 16 }
+    result
+}
+pub fn core_wire() -> bool {
+    let data = "{\"displayName\":\"\",\"mime\":\"\",\"size\":0,\"handle\":\"\",\"canAuthenticate\":true,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"\",\"byteCount\":0,\"instanceId\":\"instance-1\",\"epoch\":2,\"configurationEpoch\":1,\"sdk\":35,\"resumed\":true,\"authenticated\":false,\"permission\":\"\",\"granted\":false,\"declared\":false,\"shouldShowRationale\":false,\"items\":[],\"stream\":\"\",\"base64\":\"\",\"eof\":false}"
+    let raw = "{\"requestId\":\"r1\",\"kind\":\"lifecycle\",\"status\":\"ok\",\"message\":\"\",\"data\":$data}"
+    let .Some(r) = android.core.decode(raw,"r1") else { return false }
+    r.kind == .Lifecycle && r.status == .Ok && android.core.same_lifecycle(r,"instance-1",2) && !android.core.same_lifecycle(r,"instance-1",3) && android.core.decode(raw,"stale").is_none() && android.core.decode(raw.replace("instance-1","../bad"),"r1").is_none()
+}
+pub fn media_wire() -> bool {
+    let raw = "{\"requestId\":\"media_1\",\"kind\":\"media_thumbnail\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"handle\":\"\",\"mime\":\"image/jpeg\",\"jpegBase64\":\"AQI=\",\"batteryStatus\":\"\",\"width\":20,\"height\":20,\"size\":2,\"durationMs\":-1,\"rotation\":-1,\"sdkInt\":-1,\"refreshMilliHz\":-1,\"maxRefreshMilliHz\":-1,\"batteryPercent\":-1,\"thermalStatus\":-1,\"camera\":false,\"photoPicker\":false,\"audio\":false,\"accelerometer\":false,\"gyroscope\":false,\"light\":false,\"proximity\":false,\"vibrator\":false}}"
+    let .Some(v) = android.media.device.decode(raw,"media_1") else { return false }
+    v.kind == .Thumbnail && v.status == .Ok && v.data.width == 20 && android.media.device.decode(raw,"stale").is_none() && android.media.device.decode(raw.replace("AQI=","A==="),"media_1").is_none() && android.media.device.valid_edge(320) && !android.media.device.valid_edge(321)
+}
+pub fn data_wire() -> bool {
+    let raw = "{\"requestId\":\"r1\",\"kind\":\"pref_get\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"found\":true,\"value\":\"cream\",\"keys\":[],\"connected\":false,\"validated\":false,\"metered\":false,\"httpCode\":0,\"byteCount\":0,\"bodyBase64\":\"\",\"handle\":\"\",\"accepted\":false,\"networkPermission\":false,\"notificationsAllowed\":false,\"hasMore\":false,\"rowCount\":0}}"
+    let .Some(r) = android.data.decode(raw,"r1",.PrefGet) else { return false }
+    let .Some(bytes) = android.data.body_bytes("YWJj",3) else { return false }
+    r.data.value == "cream" && r.data.found && r.status == .Ok && android.data.decode(raw,"stale",.PrefGet).is_none() && android.data.decode(raw,"r1",.DbGet).is_none() && bytes.len() == 3 && bytes[0] == 97 && bytes[2] == 99 && android.data.body_bytes("YWJj",2).is_none() && android.data.valid_http("https://example.test",1000,1,false) && !android.data.valid_http("http://example.test",1000,1,false)
+}
+test "all diagnostic native contract probes pass" { assert tests_mask() == 31 }
+@export("Java_local_blood_sdk_diagnostic_MainActivity_nativeSelfTest")
+pub fn native_self_test(env: u64, receiver: u64) -> i32 { tests_mask() }
+pub fn main() -> u8 { if tests_mask() == 31 { 0 } else { 1 } }
+
+// Real Android adapter round-trip (not the synthetic tests_mask).
+fn route_id(nonce: u64, lane: u32) -> str { "rt_${nonce}_${lane}" }
+fn route_start(nonce: u64, lane: u32) -> i32 needs { android.bridge.Platform } {
+    let id = route_id(nonce,lane)
+    let sent = match lane {
+        1 => android.core.lifecycle(id)
+        2 => android.media.device.capabilities(id)
+        3 => android.data.capabilities(id)
+        _ => false
+    }
+    if sent { 1 } else { -1 }
+}
+fn route_decode(raw: str, nonce: u64, lane: u32) -> bool {
+    let id = route_id(nonce,lane)
+    if lane == 1 {
+        let .Some(r) = android.core.decode(raw,id) else { return false }
+        return r.kind == .Lifecycle && r.status == .Ok && r.data.resumed && r.data.sdk >= 30 && !r.data.instance_id.is_empty()
+    }
+    if lane == 2 {
+        let .Some(r) = android.media.device.decode(raw,id) else { return false }
+        return r.kind == .Capabilities && r.status == .Ok && r.data.sdk_int >= 30
+    }
+    if lane == 3 {
+        let .Some(r) = android.data.decode(raw,id,.Capabilities) else { return false }
+        return r.status == .Ok && r.kind == .Capabilities
+    }
+    false
+}
+fn route_poll(nonce: u64,lane: u32) -> i32 needs { android.bridge.Platform } {
+    let buffer = Vec.zeroed_u8(android.bridge.MAX_EVENT)
+    let cap = buffer.len()
+    let n = android.bridge.receive(mut buffer.items.slice_mut(0,cap))
+    if n == 0 { return 0 }
+    if n < 0 || n.to_u64() > cap { return -1 }
+    let raw = std.bytes.to_str(buffer[0..n.to_u64()]) catch { std.Malformed { .. } => "" }
+    for i in 0..n.to_u64() { buffer[i] = 0 }
+    if route_decode(raw,nonce,lane) { 1 } else { -1 }
+}
+@export("Java_local_blood_sdk_diagnostic_NativeRouteCheck_nativeStart")
+pub fn native_route_start(env: u64, cls: u64, host: u64, nonce: u64, lane: u32) -> i32 {
+    provide { android.bridge.ExplicitScope } {
+        if android.bridge.ExplicitScope.enter(env,host) != 1 { return -1 }
+        let answer = provide { android.bridge.Platform } { route_start(nonce,lane) }
+        android.bridge.ExplicitScope.leave()
+        answer
+    }
+}
+@export("Java_local_blood_sdk_diagnostic_NativeRouteCheck_nativePoll")
+pub fn native_route_poll(env: u64, cls: u64, host: u64, nonce: u64, lane: u32) -> i32 {
+    provide { android.bridge.ExplicitScope } {
+        if android.bridge.ExplicitScope.enter(env,host) != 1 { return -1 }
+        let answer = provide { android.bridge.Platform } { route_poll(nonce,lane) }
+        android.bridge.ExplicitScope.leave()
+        answer
+    }
+}

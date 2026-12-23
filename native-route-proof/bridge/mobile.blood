@@ -1,0 +1,138 @@
+// Typed platform operations implemented by the independent Android SDK example
+// adapter. Other Activity adapters may use the generic transport bridge.blood.
+namespace android.bridge.mobile
+
+@derive(Copy, Eq)
+pub enum Status { Ok, Cancelled, Denied, Unavailable, NotAuthenticated, Invalid, Error }
+@derive(Copy, Eq)
+pub enum Kind { Capabilities, Presence, Document, Crypto, Cancel, Save, Digest, Error }
+
+@derive(std.Json)
+pub struct BasicRequest { @std.Json(rename: "requestId") pub request_id: str }
+@derive(std.Json)
+pub struct PickerRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub mime: str
+}
+@derive(std.Json)
+pub struct DigestRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+}
+@derive(std.Json)
+pub struct CancelRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "targetRequestId") pub target_request_id: str
+}
+@derive(std.Json)
+pub struct Data {
+    @std.Json(rename: "displayName") pub display_name: str
+    pub mime: str
+    pub size: u64
+    pub handle: str
+    @std.Json(rename: "canAuthenticate") pub can_authenticate: bool
+    @std.Json(rename: "canPick") pub can_pick: bool
+    @std.Json(rename: "canKey") pub can_key: bool
+    @std.Json(rename: "keyRoundtrip") pub key_roundtrip: bool
+    pub sha256: str
+    @std.Json(rename: "byteCount") pub byte_count: u64
+}
+@derive(std.Json)
+pub struct WireResult {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+    pub data: Data
+}
+pub struct MobileResult {
+    pub request_id: str
+    pub kind: Kind
+    pub status: Status
+    pub message: str
+    pub data: Data
+}
+pub fn valid_id(id: str) -> bool {
+    if id.is_empty() || id.len() > 64 { return false }
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if !(b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 95) { return false }
+    }
+    true
+}
+pub fn decode(payload: str, expected_id: str) -> Option<MobileResult> {
+    if payload.len() > android.bridge.MAX_EVENT || !valid_id(expected_id) { return .None }
+    let r = std.json.decode<WireResult>(payload) catch { std.json.Bad { .. } => { return .None } }
+    if r.request_id != expected_id { return .None }
+    let status = match r.status {
+        "ok" => Status.Ok
+        "cancelled" => Status.Cancelled
+        "denied" => Status.Denied
+        "unavailable" => Status.Unavailable
+        "not_authenticated" => Status.NotAuthenticated
+        "invalid" => Status.Invalid
+        "error" => Status.Error
+        _ => { return .None }
+    }
+    let kind = match r.kind {
+        "capabilities" => Kind.Capabilities
+        "presence" => Kind.Presence
+        "document" => Kind.Document
+        "crypto" => Kind.Crypto
+        "cancel" => Kind.Cancel
+        "save" => Kind.Save
+        "digest" => Kind.Digest
+        "error" => Kind.Error
+        _ => { return .None }
+    }
+    if status == .Ok && kind == .Document && !valid_id(r.data.handle) { return .None }
+    if status == .Ok && kind == .Digest {
+        if r.data.sha256.len() != 64 || r.data.byte_count > 8 * 1024 * 1024 || r.data.size != r.data.byte_count { return .None }
+        for i in 0..64 {
+            let b = r.data.sha256.byte(i)
+            if !(b >= 48 && b <= 57 || b >= 97 && b <= 102) { return .None }
+        }
+    }
+    .Some(MobileResult { request_id: move r.request_id, status, kind, message: move r.message, data: move r.data })
+}
+pub fn probe(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(1, BasicRequest { request_id: id.clone() })
+}
+pub fn authenticate(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(2, BasicRequest { request_id: id.clone() })
+}
+pub fn pick_open(id: str, mime: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && mime.len() > 0 && mime.len() <= 64 && android.bridge.send_json(3, PickerRequest { request_id: id.clone(), mime: mime.clone() })
+}
+// Independent SDK example proves an auth-bound key operation using synthetic
+// bytes. This is deliberately NOT an arbitrary raw key/data/crypto API.
+pub fn key_roundtrip(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(4, BasicRequest { request_id: id.clone() })
+}
+pub fn cancel(id: str, target: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(target) && android.bridge.send_json(5, CancelRequest { request_id: id.clone(), target_request_id: target.clone() })
+}
+pub fn pick_save_demo(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(6, BasicRequest { request_id: id.clone() })
+}
+pub fn read_digest(id: str, handle: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(handle) && android.bridge.send_json(7, DigestRequest { request_id: id.clone(), handle: handle.clone() })
+}
+test "typed result rejects stale mismatched identifier and unknown status" {
+    let raw = "{\"requestId\":\"r1\",\"kind\":\"presence\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"displayName\":\"\",\"mime\":\"\",\"size\":0,\"handle\":\"\",\"canAuthenticate\":true,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"\",\"byteCount\":0}}"
+    assert decode(raw,"wrong").is_none()
+    let .Some(r) = decode(raw,"r1") else { assert false; return }
+    assert r.status == .Ok && r.kind == .Presence
+    assert !valid_id("../path") && valid_id("opaque_001")
+}
+
+test "generic example save and digest wire results decode exact canonical fields" {
+    let save = "{\"requestId\":\"s1\",\"kind\":\"save\",\"status\":\"ok\",\"message\":\"Saved\",\"data\":{\"displayName\":\"\",\"mime\":\"\",\"size\":44,\"handle\":\"\",\"canAuthenticate\":false,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"\",\"byteCount\":44}}"
+    let digest = "{\"requestId\":\"d1\",\"kind\":\"digest\",\"status\":\"ok\",\"message\":\"Read\",\"data\":{\"displayName\":\"\",\"mime\":\"\",\"size\":3,\"handle\":\"\",\"canAuthenticate\":false,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"byteCount\":3}}"
+    let .Some(a) = decode(save,"s1") else { assert false; return }
+    assert a.kind == .Save && a.data.byte_count == 44
+    let .Some(b) = decode(digest,"d1") else { assert false; return }
+    assert b.kind == .Digest && b.data.byte_count == 3 && b.data.sha256.len() == 64
+    assert decode(digest.replace("ba7816bf","zz7816bf"),"d1").is_none()
+    assert decode(digest,"stale").is_none()
+}

@@ -1,0 +1,58 @@
+// Optional network/encrypted record bridge. App UI must authorize explicit foreground action.
+// Java SDK retains lifecycle ownership. Not loaded by automatic diagnostic.
+namespace android.data.extended
+
+@derive(std.Json)
+pub struct Network {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub url: str
+    @std.Json(rename: "timeoutMs") pub timeout_ms: u64
+    pub retries: u64
+    @std.Json(rename: "bodyBase64") pub body_base64: str
+    pub etag: str
+    pub sha256: str
+}
+@derive(std.Json)
+pub struct Record {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+    @std.Json(rename: "bodyBase64") pub body_base64: str
+}
+pub fn valid_endpoint(url: str, wss: bool) -> bool {
+    (if wss { url.starts_with("wss://") } else { url.starts_with("https://") }) &&
+    url.len() <= 2048 && !url.contains("@") && !url.contains("#")
+}
+pub fn valid_network(url: str, timeout_ms: u64, retries: u64, body_base64: str, wss: bool) -> bool {
+    valid_endpoint(url,wss) && timeout_ms >= 1000 && timeout_ms <= 30000 && retries <= 2 && body_base64.len() <= 2732
+}
+pub fn wss(r: Network) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && valid_network(r.url,r.timeout_ms,r.retries,r.body_base64,true) &&
+    android.bridge.send_json(221, r)
+}
+pub fn get_retry(r: Network) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && valid_network(r.url,r.timeout_ms,r.retries,r.body_base64,false) &&
+    android.bridge.send_json(222, r)
+}
+pub fn resume(r: Network) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && valid_network(r.url,r.timeout_ms,r.retries,r.body_base64,false) && !r.body_base64.is_empty() && r.etag.len() <= 200 && r.sha256.len() == 44 &&
+    android.bridge.send_json(223, r)
+}
+pub fn record_create(r: Record) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && android.bridge.mobile.valid_id(r.handle) && r.body_base64.len() <= 2732 && android.bridge.send_json(224, r)
+}
+pub fn record_read(r: Record) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && android.bridge.mobile.valid_id(r.handle) && android.bridge.send_json(225, r)
+}
+pub fn record_rotate(r: Record) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && android.bridge.mobile.valid_id(r.handle) && android.bridge.send_json(226, r)
+}
+pub fn record_revoke(r: Record) -> bool needs { android.bridge.Platform } {
+    android.bridge.mobile.valid_id(r.request_id) && android.bridge.mobile.valid_id(r.handle) && android.bridge.send_json(227, r)
+}
+test "extended endpoint and payload boundaries" {
+    assert valid_network("wss://example.test",1000,2,"",true)
+    assert valid_network("https://example.test",30000,0,"",false)
+    assert !valid_network("ws://example.test",1000,2,"",true)
+    assert !valid_network("https://x.test",1000,3,"",false)
+    assert !valid_network("https://user@x.test",1000,0,"",false)
+}

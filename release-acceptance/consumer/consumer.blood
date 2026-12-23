@@ -1,0 +1,81 @@
+// A standalone synthetic catalog model, not Folio or Family Vault.
+namespace release_consumer
+@derive(Copy, Eq)
+pub enum Pending { None, Core, Media, Data }
+pub struct Catalog {
+    pub stage: Pending = .None
+    pub pending_id: str = ""
+    pub instance: str = ""
+    pub epoch: u64 = 0
+    pub thumbnail_width: i64 = 0
+    pub theme: str = ""
+}
+pub fn Catalog.request_lifecycle(mut c: Catalog, id: str) -> bool needs { android.bridge.Platform } {
+    if c.stage != .None { return false }
+    if !android.core.lifecycle(id) { return false }
+    c.pending_id = id.clone()
+    c.stage = .Core
+    true
+}
+pub fn Catalog.request_media(mut c: Catalog, id: str) -> bool needs { android.bridge.Platform } {
+    if c.stage != .None { return false }
+    if !android.media.device.capabilities(id) { return false }
+    c.pending_id = id.clone()
+    c.stage = .Media
+    true
+}
+pub fn Catalog.request_theme(mut c: Catalog, id: str) -> bool needs { android.bridge.Platform } {
+    if c.stage != .None { return false }
+    if !android.data.pref_get(id,"catalog_theme") { return false }
+    c.pending_id = id.clone()
+    c.stage = .Data
+    true
+}
+pub fn Catalog.accept(mut c: Catalog, raw: str) -> bool {
+    if c.stage == .None { return false }
+    if android.integration.decode_error(raw,c.pending_id).is_some() {
+        c.stage = .None
+        c.pending_id = ""
+        return true
+    }
+    if c.stage == .Core {
+        let .Some(r) = android.core.decode(raw,c.pending_id) else { return false }
+        if r.status == .Ok && r.kind == .Lifecycle {
+            if c.instance != r.data.instance_id || c.epoch != r.data.epoch { c.thumbnail_width = 0 }
+            c.instance = r.data.instance_id.clone()
+            c.epoch = r.data.epoch
+        }
+    } else if c.stage == .Media {
+        let .Some(r) = android.media.device.decode(raw,c.pending_id) else { return false }
+        if r.status == .Ok && r.kind == .Thumbnail { c.thumbnail_width = r.data.width }
+    } else {
+        let .Some(r) = android.data.decode(raw,c.pending_id,.PrefGet) else { return false }
+        if r.status == .Ok && r.data.found { c.theme = r.data.value.clone() }
+    }
+    c.stage = .None
+    c.pending_id = ""
+    true
+}
+test "independent catalog accepts exact typed data reply only" {
+    let c = Catalog { stage: .Data, pending_id: "catalog_1" }
+    let raw = "{\"requestId\":\"catalog_1\",\"kind\":\"pref_get\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"found\":true,\"value\":\"cream\",\"keys\":[],\"connected\":false,\"validated\":false,\"metered\":false,\"httpCode\":0,\"byteCount\":0,\"bodyBase64\":\"\",\"handle\":\"\",\"accepted\":false,\"networkPermission\":false,\"notificationsAllowed\":false,\"hasMore\":false,\"rowCount\":0}}"
+    assert !c.accept(raw.replace("catalog_1","stale"))
+    assert !c.accept(raw.replace("pref_get","db_get"))
+    assert c.accept(raw)
+    assert c.theme == "cream" && c.stage == .None
+    assert !c.accept(raw)
+}
+test "independent catalog handles host error and wrong-lane rejection" {
+    let c = Catalog { stage: .Media, pending_id: "catalog_2" }
+    let invalid = "{\"requestId\":\"catalog_2\",\"kind\":\"pref_get\",\"status\":\"ok\",\"message\":\"\",\"data\":{}}"
+    assert !c.accept(invalid)
+    let busy = "{\"requestId\":\"catalog_2\",\"kind\":\"host_error\",\"status\":\"unavailable\",\"message\":\"Busy\",\"data\":{}}"
+    assert c.accept(busy) && c.stage == .None
+}
+test "independent catalog safely decodes synthetic media response" {
+    let c = Catalog { stage: .Media, pending_id: "catalog_3" }
+    let raw = "{\"requestId\":\"catalog_3\",\"kind\":\"media_thumbnail\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"handle\":\"\",\"mime\":\"image/jpeg\",\"jpegBase64\":\"AQI=\",\"batteryStatus\":\"\",\"width\":20,\"height\":20,\"size\":2,\"durationMs\":-1,\"rotation\":-1,\"sdkInt\":-1,\"refreshMilliHz\":-1,\"maxRefreshMilliHz\":-1,\"batteryPercent\":-1,\"thermalStatus\":-1,\"camera\":false,\"photoPicker\":false,\"audio\":false,\"accelerometer\":false,\"gyroscope\":false,\"light\":false,\"proximity\":false,\"vibrator\":false}}"
+    assert !c.accept(raw.replace("AQI=","A==="))
+    assert c.accept(raw)
+    assert c.thumbnail_width == 20
+}

@@ -1,0 +1,128 @@
+// Versioned advanced media/device wire contract. No permissions are requested implicitly.
+namespace android.media.device
+
+@derive(std.Json)
+pub struct AdvancedData {
+    pub width: i64
+    pub height: i64
+    @std.Json(rename: "durationMs") pub duration_ms: i64
+    @std.Json(rename: "progressMs") pub progress_ms: i64
+    pub count: i64
+    @std.Json(rename: "lateCallbacks") pub late_callbacks: i64
+    @std.Json(rename: "xMilli") pub x_milli: i64
+    @std.Json(rename: "yMilli") pub y_milli: i64
+    @std.Json(rename: "zMilli") pub z_milli: i64
+    pub sdk: i64
+    pub abi: str
+    pub decoded: bool
+    pub played: bool
+    pub muted: bool
+    pub enabled: bool
+    @std.Json(rename: "coarseGranted") pub coarse_granted: bool
+    @std.Json(rename: "fineGranted") pub fine_granted: bool
+    pub queried: bool
+    pub available: bool
+    @std.Json(rename: "scanGranted") pub scan_granted: bool
+    @std.Json(rename: "connectGranted") pub connect_granted: bool
+    pub scanning: bool
+    pub granted: bool
+    pub reading: bool
+    pub stopped: bool
+    @std.Json(rename: "batteryObserved") pub battery_observed: bool
+    @std.Json(rename: "thermalObserved") pub thermal_observed: bool
+    pub camera: bool
+    pub audio: bool
+    pub ble: bool
+    pub nfc: bool
+    pub cancelled: bool
+    @std.Json(rename: "latE7") pub lat_e7: i64
+    @std.Json(rename: "lonE7") pub lon_e7: i64
+    @std.Json(rename: "accuracyMm") pub accuracy_mm: i64
+    pub fix: bool
+    @std.Json(rename: "pcmBase64") pub pcm_base64: str
+    @std.Json(rename: "sampleRate") pub sample_rate: i64
+    pub samples: i64
+    @std.Json(rename: "scanEvents") pub scan_events: i64
+}
+@derive(std.Json)
+pub struct AdvancedReply {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+    pub data: AdvancedData
+}
+@derive(std.Json)
+pub struct FixtureRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub base64: str
+}
+@derive(std.Json)
+pub struct SampleRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub count: u32
+}
+pub fn advanced_kind(op: u32) -> str {
+    match op {
+        109 => "media_image_decode"
+        110 => "media_video_decode"
+        111 => "media_audio_play"
+        112 => "media_location_state"
+        113 => "media_ble_state"
+        114 => "media_nfc_state"
+        115 => "media_sensor_sample"
+        116 => "media_power_observe"
+        117 => "media_device_matrix"
+        118 => "media_advanced_cancel"
+        119 => "media_location_fix"
+        120 => "media_audio_record"
+        121 => "media_ble_scan"
+        _ => ""
+    }
+}
+pub fn decode_advanced(raw: str,id: str,op: u32) -> Option<AdvancedReply> {
+    if !valid_id(id) || raw.len()>android.bridge.MAX_EVENT || advanced_kind(op).is_empty() { return .None }
+    let v=std.json.decode<AdvancedReply>(raw) catch { std.json.Bad { .. } => { return .None } }
+    if v.request_id!=id || v.kind!=advanced_kind(op) || v.message.len()>128 { return .None }
+    if !(v.status=="ok"||v.status=="cancelled"||v.status=="denied"||v.status=="unavailable"||v.status=="invalid"||v.status=="error") {return .None}
+    if v.data.width<0||v.data.width>320||v.data.height<0||v.data.height>320||v.data.duration_ms<0||v.data.duration_ms>5000||v.data.progress_ms<0||v.data.progress_ms>6000||v.data.count<0||v.data.count>10||v.data.late_callbacks<0||v.data.abi.len()>64 {return .None}
+    if v.data.lat_e7< -900000000||v.data.lat_e7>900000000||v.data.lon_e7< -1800000000||v.data.lon_e7>1800000000||v.data.samples<0||v.data.samples>2000||v.data.pcm_base64.len()>5336||v.data.scan_events<0||v.data.scan_events>100{return .None}
+    if v.data.queried||v.data.scanning||v.data.reading {return .None}
+    .Some(move v)
+}
+pub fn valid_fixture(s: str) -> bool {
+    if s.is_empty()||s.len()>3400||s.len()%4!=0{return false}
+    let seen_pad=false
+    let pads: u64=0
+    for i in 0..s.len(){
+        let b=s.byte(i)
+        if b==61 {seen_pad=true;pads+=1;if pads>2{return false}}
+        else if seen_pad||!(b>=65&&b<=90||b>=97&&b<=122||b>=48&&b<=57||b==43||b==47){return false}
+    }
+    pads<s.len()
+}
+pub fn decode_image_fixture(id: str, base64: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&valid_fixture(base64)&&android.bridge.send_json(109,FixtureRequest {request_id:id.clone(),base64:base64.clone()})}
+pub fn decode_video_fixture(id: str, base64: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&valid_fixture(base64)&&android.bridge.send_json(110,FixtureRequest {request_id:id.clone(),base64:base64.clone()})}
+pub fn play_muted_audio_fixture(id: str, base64: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&valid_fixture(base64)&&android.bridge.send_json(111,FixtureRequest {request_id:id.clone(),base64:base64.clone()})}
+pub fn location_state(id: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&android.bridge.send_json(112,Request {request_id:id.clone()})}
+pub fn bluetooth_state(id: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&android.bridge.send_json(113,Request {request_id:id.clone()})}
+pub fn nfc_state(id: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&android.bridge.send_json(114,Request {request_id:id.clone()})}
+pub fn sample_accelerometer(id: str,count: u32) -> bool needs {android.bridge.Platform} {valid_id(id)&&count>=1&&count<=10&&android.bridge.send_json(115,SampleRequest {request_id:id.clone(),count})}
+pub fn observe_power(id: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&android.bridge.send_json(116,Request {request_id:id.clone()})}
+pub fn device_matrix(id: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&android.bridge.send_json(117,Request {request_id:id.clone()})}
+pub fn cancel_advanced(id: str,target: str) -> bool needs {android.bridge.Platform} {valid_id(id)&&valid_id(target)&&id!=target&&android.bridge.send_json(118,CancelRequest {request_id:id.clone(),target_request_id:target.clone()})}
+test "advanced operation boundaries and fixture validation" {
+    assert advanced_kind(109)=="media_image_decode"&&advanced_kind(118)=="media_advanced_cancel"&&advanced_kind(122).is_empty()
+    assert valid_fixture("AQI=")&&valid_fixture("YWJj")&&!valid_fixture("A===")&&!valid_fixture("=AAA")&&!valid_fixture("abc")&&!valid_fixture("aaa_")
+}
+
+@derive(std.Json)
+pub struct UserConsentRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub consent: bool
+    pub fine: bool
+}
+// Explicit consent must be captured by the host UI. Existing Android grants are rechecked.
+pub fn one_location_fix(id: str,fine: bool,consent: bool) -> bool needs {android.bridge.Platform} {valid_id(id)&&consent&&android.bridge.send_json(119,UserConsentRequest {request_id:id.clone(),consent,fine})}
+pub fn record_short_audio(id: str,consent: bool) -> bool needs {android.bridge.Platform} {valid_id(id)&&consent&&android.bridge.send_json(120,UserConsentRequest {request_id:id.clone(),consent,fine:false})}
+pub fn discover_ble_count(id: str,consent: bool) -> bool needs {android.bridge.Platform} {valid_id(id)&&consent&&android.bridge.send_json(121,UserConsentRequest {request_id:id.clone(),consent,fine:false})}

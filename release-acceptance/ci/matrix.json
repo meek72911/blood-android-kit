@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "releaseGate": "all-required-jobs-pass-and-independent-review",
+  "jobs": [
+    {"id":"linux-jdk17","environment":"Linux x86_64 JDK17; Blood 0.0.19 pinned, SDK35/build-tools35.0.0, NDK r27c","gate":"doctor + host checks + Blood VM/check + Android Javac/D8 + independent consumer + fresh build + source/secret scan","required":true},
+    {"id":"linux-jdk21","environment":"Linux x86_64 JDK21; same pinned toolchain","gate":"identical host gates and compare reproducibility manifests","required":true},
+    {"id":"android-api30","environment":"Dedicated emulator/API30 arm64; dummy account/files only","gate":"install same-package test update + lifecycle + auth/SAF/permissions + restore persistence","required":true},
+    {"id":"android-api33","environment":"Dedicated API33+ permission/picker behaviors","gate":"permission denial + media picker + notifications + cancellation","required":true},
+    {"id":"android-api35","environment":"Dedicated API35 arm64","gate":"target SDK compatibility + lifecycle + binder/provider regressions","required":true},
+    {"id":"android-api37","environment":"Dedicated Android API37-compatible arm64 physical or emulator where available","gate":"OEM behavior + forward compatibility; record unsupported observations","required":true},
+    {"id":"android-16k","environment":"Dedicated ARM64 Android 16KiB page-size runtime","gate":"ELF+ZIP alignment AND actual install/run","required":true},
+    {"id":"physical-oem","environment":"Dedicated physical Android/OEM devices; user-approved dummy-only","gate":"camera/haptics/network/provider + battery/ANR/sustained performance + same-signature upgrade/data migration; never automatic downgrade","required":true}
+  ]
+}

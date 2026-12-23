@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cmd=${1:-help}
+case "$cmd" in
+ help|--help|-h) cat <<'EOF'
+Blood Android SDK alpha (desktop/cloud only)
+  ./blood-android doctor                 platform toolchain validation
+  ./blood-android new DIR --package ID  native hello project scaffold
+  ./blood-android build DIR             cross-compile native library
+  ./blood-android package DIR           produce aligned unsigned APK
+  ./blood-android sign DIR ...          explicitly sign using private keys
+  ./blood-android verify APK            verify real package/ABI/signature
+  ./blood-android device doctor         inspect device testing prerequisites only
+  ./blood-android device selftest       synthetic device-tool tests
+  ./blood-android device ...            explicit, consent-gated device operations
+  ./blood-android check-host            synthetic host checks; no phone used
+  ./blood-android check-blood           whole SDK Blood VM tests/typecheck
+  ./blood-android check-android         compile combined Java adapter SDK35
+  ./blood-android modules               verified feature matrix
+Use README.md for pinned prerequisites and private signing guidance.
+EOF
+ ;;
+ device) shift; exec "$ROOT/testing/blood-android-test" "$@" ;;
+ check-host) exec "$ROOT/verify/run.sh" host ;;
+ check-blood) exec "$ROOT/verify/run.sh" blood ;;
+ check-android) exec "$ROOT/verify/run.sh" android ;;
+ modules) cat "$ROOT/docs/FEATURE-MATRIX.md" ;;
+ *) exec "$ROOT/toolchain/blood-android" "$@" ;;
+esac

@@ -1,0 +1,4 @@
+Package {
+    name: "hello_android"
+    ffi: Ffi { symbols: ["Java_local_blood_hello_MainActivity_nativeAnswer"] }
+}

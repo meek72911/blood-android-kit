@@ -1,0 +1,25 @@
+namespace android.ui.template
+
+test "native Blood scene draws, hit-tests, and keyboard-focuses synthetic controls" {
+    let app = State {}
+    let scene = ui.Scene.open<Msg>(512,360.0,800.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step_with(app,mut shell,ui.OutlineText {},draw)
+    let root=ui.key("root").child("body")
+    let count=root.child("increment")
+    let .Some(at)=scene.slab.shown.find(count) else { assert false; return }
+    let rect=scene.slab.shown.presented[at]
+    assert rect.w > 40.0 && rect.h >= 44.0
+    scene.input_with(mut app,ui.Input.Down {x:rect.x+5.0,y:rect.y+5.0},draw,on)
+    scene.input_with(mut app,ui.Input.Up {x:rect.x+5.0,y:rect.y+5.0},draw,on)
+    assert app.clicks==1
+    let _=scene.eph.focus_to(ui.Id.none())
+    scene.input_with(mut app,ui.Input.Key {key:ui.KeyIn.Tab},draw,on)
+    assert scene.eph.focus==count
+    scene.input_with(mut app,ui.Input.Key {key:ui.KeyIn.Enter},draw,on)
+    assert app.clicks==2
+    let field=root.child("type")
+    let _=scene.eph.focus_to(field)
+    scene.input_with(mut app,ui.Input.Commit {text:"hello",composed:false},draw,on)
+    assert app.text=="hello"
+}

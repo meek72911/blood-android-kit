@@ -1,0 +1,4 @@
+Package {
+    name: "android.media.device"
+    deps: [Dep { name: "android.bridge", allow_ffi: true }]
+}

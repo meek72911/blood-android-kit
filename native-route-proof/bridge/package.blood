@@ -1,0 +1,8 @@
+Package {
+    name: "android.bridge"
+    caps: []
+    ffi: Ffi {
+        symbols: ["blood_bridge_request", "blood_bridge_poll", "blood_bridge_scope_enter", "blood_bridge_scope_leave"]
+        common: Link { c_sources: ["bridge.c"], libs: ["android", "log"] }
+    }
+}

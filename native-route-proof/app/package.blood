@@ -1,0 +1,6 @@
+Package {
+    name: "sdk_diagnostic"
+    entry: "sdk_diagnostic.main"
+    deps: [Dep { name: "android.bridge", allow_ffi: true }, Dep { name: "android.core", allow_ffi: true }, Dep { name: "android.media.device", allow_ffi: true }, Dep { name: "android.data", allow_ffi: true }]
+    ffi: Ffi { symbols: ["Java_local_blood_sdk_diagnostic_MainActivity_nativeSelfTest", "Java_local_blood_sdk_diagnostic_NativeRouteCheck_nativeStart", "Java_local_blood_sdk_diagnostic_NativeRouteCheck_nativePoll"] }
+}

@@ -1,0 +1,26 @@
+namespace android.integration
+
+// Transport-level rejection is decoded before a module's own typed reply.
+@derive(std.Json)
+pub struct HostReply {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+}
+
+pub fn decode_error(payload: str, expected_id: str) -> Option<HostReply> {
+    if payload.len() > android.bridge.MAX_EVENT || !android.bridge.mobile.valid_id(expected_id) { return .None }
+    let r = std.json.decode<HostReply>(payload) catch { std.json.Bad { .. } => { return .None } }
+    if r.request_id != expected_id || r.kind != "host_error" { return .None }
+    if r.status != "invalid" && r.status != "unavailable" { return .None }
+    .Some(move r)
+}
+
+test "host errors preserve caller id and reject unrelated result" {
+    let raw = "{\"requestId\":\"r1\",\"kind\":\"host_error\",\"status\":\"unavailable\",\"message\":\"Busy\",\"data\":{}}"
+    let .Some(r) = decode_error(raw,"r1") else { assert false; return }
+    assert r.status == "unavailable" && r.message == "Busy"
+    assert decode_error(raw,"r2").is_none()
+    assert decode_error(raw.replace("host_error","media_pick"),"r1").is_none()
+}

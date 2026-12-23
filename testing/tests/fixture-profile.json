@@ -1,0 +1,101 @@
+{
+  "apk_size_bytes": null,
+  "command": "profile",
+  "cpu": {
+    "process_count": 2,
+    "reported_cpu_percent_sum": 15.0,
+    "scope": "Android dumpsys cpuinfo sample; process percent may exceed one core or differ by OS",
+    "status": "ok"
+  },
+  "device_runtime": "not_tested",
+  "frames": {
+    "android_summary": {
+      "jank_percent": 20.0,
+      "janky_frames": 2,
+      "total_frames": 10
+    },
+    "budget_checked_frames": 3,
+    "budget_miss_percent": 33.33,
+    "budget_missed_frames": 1,
+    "budget_sources": [
+      "frame_deadline",
+      "frame_interval"
+    ],
+    "frame_duration_ms": {
+      "max": 20.0,
+      "p50": 10.0,
+      "p95": 20.0,
+      "p99": 20.0,
+      "samples": 3
+    },
+    "invalid_or_flagged_rows": 3,
+    "scope": "recent process frame history; budget misses are not equivalent to Android's jank metric",
+    "status": "ok"
+  },
+  "memory": {
+    "process_count": 2,
+    "processes": [
+      {
+        "process": "main",
+        "pss_kb": 12345,
+        "rss_kb": 23456
+      },
+      {
+        "process": "subprocess",
+        "pss_kb": 1000,
+        "rss_kb": 1500
+      }
+    ],
+    "pss_kb_sum": 13345,
+    "rss_kb_sum": 24956,
+    "scope": "point-in-time dumpsys meminfo; not peak memory",
+    "status": "ok"
+  },
+  "note": "Selected real device snapshot only if metrics available; no UI pass, no reset, no peak/RAM or battery claim.",
+  "probes": {
+    "cpuinfo": {
+      "elapsed_ms": 0,
+      "exit_code": 0,
+      "status": "ok"
+    },
+    "gfxinfo": {
+      "elapsed_ms": 0,
+      "exit_code": 0,
+      "status": "ok"
+    },
+    "meminfo": {
+      "elapsed_ms": 0,
+      "exit_code": 0,
+      "status": "ok"
+    }
+  },
+  "schema": "blood.android.device-test.v1",
+  "startup": {
+    "grouped_total_ms": {
+      "WARM": {
+        "max": 120,
+        "p50": 120,
+        "p95": 120,
+        "p99": 120,
+        "samples": 2
+      }
+    },
+    "runs": [
+      {
+        "launch_state": "WARM",
+        "status": "ok",
+        "total_ms": 120,
+        "wait_ms": 132
+      },
+      {
+        "launch_state": "WARM",
+        "status": "ok",
+        "total_ms": 120,
+        "wait_ms": 132
+      }
+    ],
+    "scope": "am start -W; no force-stop; never labels unknown launches cold"
+  },
+  "status": "ok",
+  "synthetic_fixture": true
+}

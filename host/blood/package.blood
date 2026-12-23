@@ -1,0 +1,4 @@
+Package {
+    name: "android.integration"
+    deps: [Dep { name: "android.bridge", allow_ffi: true }]
+}

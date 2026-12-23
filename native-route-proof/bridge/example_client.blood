@@ -1,0 +1,61 @@
+// Independent document inspection sample client; no Family Vault model,
+// storage schema or profile IDs. The user chooses each operation explicitly.
+namespace android.bridge.example
+
+pub struct Flow {
+    pub next_id: u64 = 1
+    pub pending: str = ""
+    pub handle: str = ""
+    pub title: str = ""
+    pub digest: str = ""
+    pub status: str = "Ready"
+}
+pub fn Flow.id(mut f: Flow) -> str {
+    let id = "r${f.next_id}"
+    f.next_id += 1
+    f.pending = id.clone()
+    id
+}
+pub fn Flow.authenticate(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() { return false }
+    let id = f.id()
+    if android.bridge.mobile.authenticate(id) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.choose_document(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() { return false }
+    let id = f.id()
+    if android.bridge.mobile.pick_open(id, "*/*") { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.calculate_digest(mut f: Flow) -> bool needs { android.bridge.Platform } {
+    if !f.pending.is_empty() || f.handle.is_empty() { return false }
+    let id = f.id()
+    if android.bridge.mobile.read_digest(id, f.handle) { return true }
+    f.pending = ""
+    false
+}
+pub fn Flow.accept(mut f: Flow, raw: str) -> bool {
+    let .Some(result) = android.bridge.mobile.decode(raw, f.pending) else { return false }
+    f.pending = ""
+    f.status = result.message.clone()
+    if result.status == .NotAuthenticated || result.status == .Denied { f.handle = ""; f.title = ""; f.digest = "" }
+    if result.status != .Ok { return true }
+    if result.kind == .Document {
+        f.handle = result.data.handle.clone()
+        f.title = result.data.display_name.clone()
+        f.digest = ""
+    }
+    if result.kind == .Digest { f.digest = result.data.sha256.clone() }
+    true
+}
+test "independent consumer rejects unrelated reply and accepts selected handle" {
+    let f = Flow { pending: "r1" }
+    let selected = "{\"requestId\":\"r1\",\"kind\":\"document\",\"status\":\"ok\",\"message\":\"Selected\",\"data\":{\"displayName\":\"dummy.pdf\",\"mime\":\"application/pdf\",\"size\":0,\"handle\":\"H1\",\"canAuthenticate\":true,\"canPick\":true,\"canKey\":true,\"keyRoundtrip\":false,\"sha256\":\"\",\"byteCount\":0}}"
+    assert f.accept(selected)
+    assert f.handle == "H1" && f.title == "dummy.pdf"
+    assert !f.accept(selected)
+    assert f.pending.is_empty()
+}

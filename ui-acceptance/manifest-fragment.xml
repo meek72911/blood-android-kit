@@ -1,0 +1,5 @@
+<activity android:name="local.blood.sdk.diagnostic.UiTemplateActivity"
+    android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale"
+    android:windowSoftInputMode="adjustNothing" android:enableOnBackInvokedCallback="false">
+    <meta-data android:name="android.app.lib_name" android:value="blooduiaccept"/>
+</activity>

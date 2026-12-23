@@ -1,0 +1,5 @@
+Package {
+    name: "android.core"
+    caps: []
+    deps: [Dep { name: "android.bridge", allow_ffi: true }]
+}

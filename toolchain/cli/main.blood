@@ -1,0 +1,47 @@
+namespace blood_android_cli
+
+pub fn known_command(s: str) -> bool {
+    s == "doctor" || s == "new" || s == "build" || s == "package" || s == "sign" || s == "verify" || s == "install" || s == "run"
+}
+
+test "only explicit operations accepted" {
+    assert known_command("doctor")
+    assert known_command("build")
+    assert known_command("sign")
+    assert !known_command("sh")
+    assert !known_command("build;touch unexpected")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 0 || args[0] == "--help" {
+            std.sys.Stdio.write_out("blood-android doctor | new DIR | build DIR | package DIR | sign DIR | verify APK | install | run\n") ?? ()
+            return 0
+        }
+        if !known_command(args[0]) {
+            std.sys.Stdio.eprintln("Unknown command. Use --help.")
+            return 2
+        }
+        let driver = std.sys.Env.var("BLOOD_ANDROID_DRIVER") ?? ""
+        if driver.is_empty() {
+            std.sys.Stdio.eprintln("Use the blood-android launcher (driver path missing).")
+            return 2
+        }
+        let cmd = std.sys.command("python3")
+        std.sys.arg(mut cmd, driver)
+        for arg in args { std.sys.arg(mut cmd, arg) }
+        let out = try { std.sys.Process.run_status(cmd)? } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("Could not start platform driver.")
+                return 1
+            }
+        }
+        std.sys.Stdio.write_out(out.stdout) ?? ()
+        std.sys.Stdio.eprintln(out.stderr)
+        match out.status {
+            std.sys.Exit.Code { code } => code,
+            _ => 1
+        }
+    }
+}

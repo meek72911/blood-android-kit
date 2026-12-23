@@ -1,0 +1,2 @@
+# Optional deterministic APK packaging
+Apply deterministic-apk.patch to the pinned baseline platform driver in a local branch. It normalizes stored DEX/native ZIP entry time and mode before alignment. Two fresh unsigned Hello fixtures produced identical APK and payload bytes on the same pinned build host. This is not a signed full-application reproducibility claim. The default baseline driver is unchanged.

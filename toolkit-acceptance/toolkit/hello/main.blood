@@ -1,0 +1,7 @@
+namespace hello_android
+pub fn answer() -> i32 { 6 * 7 }
+test "native fixture" { assert answer() == 42 }
+@export("Java_local_blood_hello_MainActivity_nativeAnswer")
+pub fn native_answer(env: u64, object: u64) -> i32 {
+    answer()
+}

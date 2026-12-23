@@ -1,0 +1,214 @@
+// Typed media/device operations. Requires a host that explicitly dispatches
+// MediaDeviceService messages (100..108) through android.bridge.
+namespace android.media.device
+
+@derive(Copy, Eq)
+pub enum Status { Ok, Cancelled, Denied, Unavailable, NotAuthenticated, Invalid, Error }
+@derive(Copy, Eq)
+pub enum Kind { Capabilities, Pick, Metadata, Thumbnail, CameraPreview, Haptic, Clipboard, Close, Cancel, Error }
+
+@derive(std.Json)
+pub struct Data {
+    pub handle: str
+    pub mime: str
+    @std.Json(rename: "jpegBase64") pub jpeg_base64: str
+    @std.Json(rename: "batteryStatus") pub battery_status: str
+    pub width: i64
+    pub height: i64
+    pub size: i64
+    @std.Json(rename: "durationMs") pub duration_ms: i64
+    pub rotation: i64
+    @std.Json(rename: "sdkInt") pub sdk_int: i64
+    @std.Json(rename: "refreshMilliHz") pub refresh_millihz: i64
+    @std.Json(rename: "maxRefreshMilliHz") pub max_refresh_millihz: i64
+    @std.Json(rename: "batteryPercent") pub battery_percent: i64
+    @std.Json(rename: "thermalStatus") pub thermal_status: i64
+    pub camera: bool
+    @std.Json(rename: "photoPicker") pub photo_picker_api: bool
+    pub audio: bool
+    pub accelerometer: bool
+    pub gyroscope: bool
+    pub light: bool
+    pub proximity: bool
+    pub vibrator: bool
+}
+@derive(std.Json)
+pub struct WireResult {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub kind: str
+    pub status: str
+    pub message: str
+    pub data: Data
+}
+pub struct Outcome {
+    pub request_id: str
+    pub kind: Kind
+    pub status: Status
+    pub message: str
+    pub data: Data
+}
+@derive(std.Json)
+pub struct Request {
+    @std.Json(rename: "requestId") pub request_id: str
+}
+@derive(std.Json)
+pub struct PickRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub mime: str
+}
+@derive(std.Json)
+pub struct HandleRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+}
+@derive(std.Json)
+pub struct ThumbRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub handle: str
+    pub edge: u32
+}
+@derive(std.Json)
+pub struct ClipboardRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    pub text: str
+}
+@derive(std.Json)
+pub struct CancelRequest {
+    @std.Json(rename: "requestId") pub request_id: str
+    @std.Json(rename: "targetRequestId") pub target_request_id: str
+}
+
+pub fn valid_id(id: str) -> bool {
+    if id.is_empty() || id.len() > 64 { return false }
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if !(b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 95) { return false }
+    }
+    true
+}
+
+pub fn valid_mime(mime: str) -> bool {
+    mime == "image/*" || mime == "video/*" || mime == "audio/*"
+}
+
+pub fn valid_edge(edge: u32) -> bool {
+    edge >= 32 && edge <= 320
+}
+
+fn base64_shape(s: str, bytes: i64) -> bool {
+    if bytes < 1 || bytes > 98304 || s.len() != ((bytes.to_u64()+2)/3)*4 { return false }
+    let pads = (3-bytes.to_u64()%3)%3
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if i >= s.len()-pads {
+            if b != 61 { return false }
+        } else {
+            if !(b>=65 && b<=90 || b>=97 && b<=122 || b>=48 && b<=57 || b==43 || b==47) { return false }
+        }
+    }
+    true
+}
+pub fn decode(payload: str, expected_id: str) -> Option<Outcome> {
+    if payload.len() > android.bridge.MAX_EVENT || !valid_id(expected_id) { return .None }
+    let r = std.json.decode<WireResult>(payload) catch { std.json.Bad { .. } => { return .None } }
+    if r.request_id != expected_id { return .None }
+    let status = match r.status {
+        "ok" => Status.Ok
+        "cancelled" => Status.Cancelled
+        "denied" => Status.Denied
+        "unavailable" => Status.Unavailable
+        "not_authenticated" => Status.NotAuthenticated
+        "invalid" => Status.Invalid
+        "error" => Status.Error
+        _ => { return .None }
+    }
+    let kind = match r.kind {
+        "media_capabilities" => Kind.Capabilities
+        "media_pick" => Kind.Pick
+        "media_metadata" => Kind.Metadata
+        "media_thumbnail" => Kind.Thumbnail
+        "media_camera_preview" => Kind.CameraPreview
+        "media_haptic" => Kind.Haptic
+        "media_clipboard" => Kind.Clipboard
+        "media_close" => Kind.Close
+        "media_cancel" => Kind.Cancel
+        "media_error" => Kind.Error
+        _ => { return .None }
+    }
+    if r.message.len()>256 || r.data.mime.len()>64 || r.data.handle.len()>64 { return .None }
+    if status == .Ok {
+        if kind == .Pick || kind == .CameraPreview {
+            if !valid_id(r.data.handle) { return .None }
+        }
+        if kind == .Thumbnail || kind == .CameraPreview {
+            if r.data.mime != "image/jpeg" || r.data.width < 1 || r.data.width > 320 || r.data.height < 1 || r.data.height > 320 || !base64_shape(r.data.jpeg_base64,r.data.size) { return .None }
+        } else {
+            if !r.data.jpeg_base64.is_empty() { return .None }
+        }
+        if kind == .Metadata {
+            if r.data.size < 0 || r.data.size > 134217728 || r.data.width < -1 || r.data.width > 65535 || r.data.height < -1 || r.data.height > 65535 || r.data.duration_ms < -1 || r.data.rotation < -1 || r.data.rotation > 360 { return .None }
+        }
+        if kind == .Capabilities {
+            if r.data.sdk_int < 30 || r.data.battery_percent < -1 || r.data.battery_percent > 100 || r.data.thermal_status < -1 || r.data.thermal_status > 6 || r.data.refresh_millihz < -1 || r.data.max_refresh_millihz < -1 { return .None }
+        }
+    } else {
+        if !r.data.jpeg_base64.is_empty() || !r.data.handle.is_empty() { return .None }
+    }
+    .Some(Outcome { request_id: move r.request_id, status,kind, message: move r.message,data: move r.data })
+}
+
+pub fn capabilities(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(100, Request { request_id: id.clone() })
+}
+pub fn pick(id: str, mime: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_mime(mime) && android.bridge.send_json(101,PickRequest { request_id:id.clone(),mime:mime.clone() })
+}
+pub fn metadata(id: str, handle: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(handle) && android.bridge.send_json(102,HandleRequest { request_id:id.clone(), handle:handle.clone() })
+}
+pub fn thumbnail(id: str, handle: str, edge: u32) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(handle) && valid_edge(edge) && android.bridge.send_json(103,ThumbRequest { request_id:id.clone(),handle:handle.clone(),edge })
+}
+// Launches the user-facing camera app for its returned thumbnail only.
+pub fn camera_preview(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(104,Request { request_id:id.clone() })
+}
+// Respect system haptic settings; no force-vibration permission.
+pub fn haptic(id: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && android.bridge.send_json(105,Request { request_id:id.clone() })
+}
+// Explicit user-initiated small text copy, not clipboard monitoring.
+pub fn clipboard_write(id: str, text: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && !text.is_empty() && text.len() <= 3072 && android.bridge.send_json(106,ClipboardRequest { request_id:id.clone(),text:text.clone() })
+}
+pub fn close_handle(id: str, handle: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(handle) && android.bridge.send_json(107,HandleRequest { request_id:id.clone(),handle:handle.clone() })
+}
+pub fn cancel(id: str, target: str) -> bool needs { android.bridge.Platform } {
+    valid_id(id) && valid_id(target) && id!=target && android.bridge.send_json(108,CancelRequest { request_id:id.clone(),target_request_id:target.clone() })
+}
+
+test "bounded media id and picker arguments" {
+    assert valid_id("req_1-Test")
+    assert !valid_id("../etc")
+    assert !valid_id("")
+    assert valid_mime("image/*") && !valid_mime("*/*")
+    assert valid_edge(32) && valid_edge(320) && !valid_edge(0) && !valid_edge(321)
+}
+test "base64 JPEG size shape excludes malformed or huge payload" {
+    assert base64_shape("YWJj",3)
+    assert base64_shape("AQ==",1)
+    assert base64_shape("AQI=",2)
+    assert !base64_shape("A===",1)
+    assert !base64_shape("AQ==",2)
+    assert !base64_shape("AQ==",98305)
+}
+test "canonical media thumbnail reply rejects stale, malformed and oversized" {
+    let raw = "{\"requestId\":\"media_1\",\"kind\":\"media_thumbnail\",\"status\":\"ok\",\"message\":\"\",\"data\":{\"handle\":\"\",\"mime\":\"image/jpeg\",\"jpegBase64\":\"AQI=\",\"batteryStatus\":\"\",\"width\":20,\"height\":20,\"size\":2,\"durationMs\":-1,\"rotation\":-1,\"sdkInt\":-1,\"refreshMilliHz\":-1,\"maxRefreshMilliHz\":-1,\"batteryPercent\":-1,\"thermalStatus\":-1,\"camera\":false,\"photoPicker\":false,\"audio\":false,\"accelerometer\":false,\"gyroscope\":false,\"light\":false,\"proximity\":false,\"vibrator\":false}}"
+    let .Some(v) = decode(raw,"media_1") else { assert false; return }
+    assert v.kind == .Thumbnail && v.status == .Ok && v.data.width == 20
+    assert decode(raw,"stale").is_none()
+    assert decode(raw.replace("AQI=","A==="),"media_1").is_none()
+    assert decode(raw.replace("\"width\":20","\"width\":400"),"media_1").is_none()
+    assert decode(raw.replace("\"status\":\"ok\"","\"status\":\"unknown\""),"media_1").is_none()
+}

@@ -1,0 +1,86 @@
+namespace android.testing.timing
+
+// Pure Blood timing primitives for app-side developer instrumentation.
+// Inputs are sorted integer durations (nanoseconds), bounded to prevent
+// overflow in nearest-rank math. Missing values remain None, not fake zero.
+pub const MAX_SAMPLES: u64 = 100000
+
+@derive(Copy)
+pub struct TimingSummary {
+    pub count: u64
+    pub p50: u64
+    pub p95: u64
+    pub p99: u64
+    pub maximum: u64
+}
+
+fn valid_sorted(samples: [u64]) -> bool {
+    let n = samples.len()
+    if n == 0 || n > MAX_SAMPLES { return false }
+    for i in 1..n {
+        if samples[i] < samples[i - 1] { return false }
+    }
+    true
+}
+
+fn rank(samples: [u64], percent: u64) -> u64 {
+    let index = (samples.len() * percent + 99) / 100
+    samples[index - 1]
+}
+
+pub fn percentile_sorted(samples: [u64], percent: u64) -> Option<u64> {
+    if percent == 0 || percent > 100 || !valid_sorted(samples) { return .None }
+    .Some(rank(samples, percent))
+}
+
+pub fn summarize_sorted(samples: [u64]) -> Option<TimingSummary> {
+    if !valid_sorted(samples) { return .None }
+    .Some(TimingSummary {
+        count: samples.len(), p50: rank(samples, 50), p95: rank(samples, 95),
+        p99: rank(samples, 99), maximum: rank(samples, 100)
+    })
+}
+
+// Each duration and its corresponding budget (e.g. device frame interval)
+// are facts supplied by the caller. We never assume a 60 Hz screen.
+pub fn budget_misses(durations: [u64], budgets: [u64]) -> Option<u64> {
+    let n = durations.len()
+    if n == 0 || n > MAX_SAMPLES || n != budgets.len() { return .None }
+    let misses: u64 = 0
+    for i in 0..n {
+        if durations[i] == 0 || budgets[i] == 0 { return .None }
+        if durations[i] > budgets[i] { misses += 1 }
+    }
+    .Some(misses)
+}
+
+test "nearest rank percentiles match fixture CLI" {
+    let fixture: Vec<u64> = [5, 10, 20]
+    let .Some(s) = summarize_sorted(fixture) else { assert false; return }
+    assert s.count == 3
+    assert s.p50 == 10 && s.p95 == 20 && s.p99 == 20 && s.maximum == 20
+}
+test "empty, out of range and unsorted rejected" {
+    assert percentile_sorted([], 50).is_none()
+    assert percentile_sorted([1, 2], 0).is_none()
+    assert percentile_sorted([1, 2], 101).is_none()
+    assert summarize_sorted([2, 1]).is_none()
+}
+test "single and duplicate samples" {
+    let .Some(s) = summarize_sorted([14]) else { assert false; return }
+    assert s.p50 == 14 && s.p99 == 14 && s.maximum == 14
+    let .Some(t) = summarize_sorted([3, 3, 3, 3]) else { assert false; return }
+    assert t.p50 == 3 && t.maximum == 3
+}
+test "budget misses use each supplied device budget" {
+    let .Some(n) = budget_misses([5, 10, 20], [8, 16, 16]) else { assert false; return }
+    assert n == 1
+    let .Some(equal) = budget_misses([10], [10]) else { assert false; return }
+    assert equal == 0
+}
+test "invalid and missing timing budgets not silently accepted" {
+    assert budget_misses([], []).is_none()
+    assert budget_misses([5, 10], [8]).is_none()
+    assert budget_misses([10], [0]).is_none()
+    assert budget_misses([0], [10]).is_none()
+}

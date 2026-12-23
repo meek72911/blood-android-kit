@@ -1,0 +1,143 @@
+namespace android.ui.template
+
+@derive(Eq)
+pub enum Msg { Tap, Typed(str), Details, Back, Theme, Animate, Dialog, Toast }
+
+struct Palette {
+    bg: ui.Color
+    panel: ui.Color
+    ink: ui.Color
+    accent: ui.Color
+    on_accent: ui.Color
+}
+fn palette(dark: bool) -> Palette {
+    if dark {
+        return Palette { bg: ui.Color { r:0.08,g:0.10,b:0.12,a:1.0 }, panel: ui.Color { r:0.15,g:0.19,b:0.22,a:1.0 }, ink: ui.Color { r:0.95,g:0.97,b:0.99,a:1.0 }, accent: ui.Color { r:0.45,g:0.77,b:0.75,a:1.0 }, on_accent: ui.Color { r:0.05,g:0.12,b:0.14,a:1.0 } }
+    }
+    Palette { bg: ui.Color { r:0.96,g:0.97,b:0.95,a:1.0 }, panel: ui.Color { r:1.0,g:1.0,b:1.0,a:1.0 }, ink: ui.Color { r:0.09,g:0.17,b:0.18,a:1.0 }, accent: ui.Color { r:0.12,g:0.38,b:0.36,a:1.0 }, on_accent: ui.Color { r:1.0,g:1.0,b:1.0,a:1.0 } }
+}
+fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, scale: f32, color: ui.Color) {
+    let style = v.style(ui.Style { color: .Some(color), font: ui.Font.sized(size*scale,ui.FACE_REGULAR) })
+    v.text_box(key,text,.Fill,.Hug,style)
+}
+fn button(mut v: ui.View<Msg>, key: str, title: str, move msg: Msg, p: Palette, scale: f32) {
+    let style = v.style(ui.Style { bg:.Some(p.accent), color:.Some(p.on_accent), radius:12.0, pad:ui.Insets.all(12.0), font:ui.Font.sized(16.0*scale,ui.FACE_SEMIBOLD) })
+    v.button_box(key,title,.Fill,.Fixed(52.0*scale),style,move msg)
+}
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = palette(s.dark())
+    let fs = font_scale(s.config)
+    let padding = safe_padding(s.insets,v.width(),v.height())
+    let expanded = wide(v.width(),padding)
+    let root = v.style(ui.Style { bg:.Some(p.bg),pad:padding,clip_children:true })
+    v.col("root",ui.Box { w:.Fill,h:.Fill,gap:12.0,style:root }) { mut v =>
+        label(mut v,"title","Blood UI Studio",26.0,fs,p.ink)
+        label(mut v,"sub",if expanded { "Expanded layout" } else { "Compact layout" },15.0,fs,p.ink)
+        v.scroll("body",ui.Box { w:.Fill,h:.Fill,gap:10.0 }) { mut v =>
+            if s.page {
+                label(mut v,"details","Secondary screen. Press Back or tap below.",19.0,fs,p.ink)
+                button(mut v,"back","Back",.Back,p,fs)
+            } else {
+                button(mut v,"increment","Tap count: ${s.clicks}",.Tap,p,fs)
+                let edit = v.style(ui.Style { bg:.Some(p.panel),color:.Some(p.ink),radius:10.0,pad:ui.Insets.all(12.0),font:ui.Font.sized(17.0*fs,ui.FACE_REGULAR) })
+                v.field("type","Type synthetic text",s.text,ui.FieldSpec {w:.Fill,h:.Fixed(56.0*fs),style:edit},|move t|.Typed(move t))
+                label(mut v,"count","UTF-8 bytes: ${s.text.len()}",14.0,fs,p.ink)
+                if expanded {
+                    v.row("wide_actions",ui.Box {w:.Fill,gap:10.0}) { mut v =>
+                        button(mut v,"details","Details",.Details,p,fs)
+                        button(mut v,"theme","Change theme",.Theme,p,fs)
+                    }
+                } else {
+                    button(mut v,"details","Details",.Details,p,fs)
+                    button(mut v,"theme","Change theme",.Theme,p,fs)
+                }
+                button(mut v,"dialog","Show Android dialog",.Dialog,p,fs)
+                label(mut v,"dialog_result",match s.dialog_state { 1 => "Waiting for dialog", 2 => "Confirmed", 3 => "Cancelled", 4 => "Unavailable", _ => "No dialog yet" },14.0,fs,p.ink)
+                button(mut v,"toast","Show Android toast",.Toast,p,fs)
+                button(mut v,"animate","Animate card",.Animate,p,fs)
+                let target: f32 = if s.anim { 124.0 } else { 44.0 }
+                let height = if reduce_motion(s.config) { target } else { v.spring("height",target,ui.motion.SETTLE) }
+                let accent = v.style(ui.Style { bg:.Some(p.accent),radius:12.0 })
+                v.col("animation",ui.Box {w:.Fill,h:.Fixed(height),style:accent}) { mut v => label(mut v,"animation_label","Motion",14.0,fs,p.on_accent) }
+                for i in 0..8 { label(mut v,"row${i}","Scroll sample ${i+1}",16.0,fs,p.ink) }
+            }
+        }
+    }
+    if s.page { v.key(.Escape,ui.Mods {},.Back) }
+}
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Tap => s.clicks += 1
+        .Typed(t) => { if t.len() <= 128 { s.text = move t } }
+        .Details => s.page = true
+        .Back => { let _ = s.go_back() }
+        .Theme => s.cycle_theme()
+        .Animate => s.toggle_motion()
+        .Dialog => { if s.dialog_state != 1 {s.dialog_state=1; s.action=1} }
+        .Toast => s.action=2
+    }
+    move cmds
+}
+struct Session {
+    surface: ui.android.Surface<Msg>
+    state: State
+}
+extern service PlatformUi {
+    fn insets() -> u64 = "sdk_ui_insets"
+    fn config() -> u32 = "sdk_ui_config"
+    fn dialog() -> i32 = "sdk_ui_dialog"
+    fn dialog_result() -> u32 = "sdk_ui_dialog_result"
+    fn toast() -> i32 = "sdk_ui_toast"
+}
+@export("blood_android_open")
+pub fn open(_snapshot:[u8]) -> u64 {
+    std.hot.box_new<Session>(Session {surface:ui.android.Surface.new<Msg>(512,ui.tokens.Theme.Light),state:State {}})
+}
+@export("blood_android_close")
+pub fn close(handle:u64) -> bool { std.hot.try_box_drop<Session>(handle) }
+@export("blood_android_event")
+pub fn event(handle:u64,kind:u32,mods:u32,a:i32,b:i32,now_ns:u64,_reduce_motion:bool,_text:[u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<Session>(handle) else {return 0}
+    let ev = ui.engine.HostEvent {kind,mods,a,b,t_ns:now_ns}
+    let flags: u32 = 0
+    provide { ui.WindowHost } {
+        provide { PlatformUi } {
+            let insets = unpack_insets(PlatformUi.insets())
+            let cfg = PlatformUi.config()
+            if insets != s.state.insets || cfg != s.state.config {
+                s.state.insets = insets
+                s.state.config = cfg
+                s.surface.inner.window.invalidate()
+            }
+            let result = PlatformUi.dialog_result()
+            if result > 0 { s.state.accept_dialog(result); s.surface.inner.window.invalidate() }
+            ui.android.route_with(mut s.surface.inner.window,mut s.state,ev,draw,on)
+            if s.state.action == 1 {
+                if PlatformUi.dialog() == 0 { s.state.accept_dialog(4); s.surface.inner.window.invalidate() }
+                s.state.action = 0
+            } else if s.state.action == 2 { let _ = PlatformUi.toast(); s.state.action = 0 }
+        }
+        s.surface.frame_with(s.state,handle,draw)
+        let editor:u32 = if ui.engine.current_field(s.surface.inner.window,s.surface.inner.window.eph.focus) is .Some(_) {128} else {0}
+        flags=s.surface.requests(editor,false)
+    }
+    std.hot.box_put<Session>(handle,move s)
+    flags
+}
+@export("blood_android_snapshot")
+pub fn snapshot(_handle:u64,_out:[u8]) -> u64 {0}
+extern service NativeHost {
+    fn create(activity:std.ffi.Ptr<u8>,saved:std.ffi.Ptr<u8>,size:std.ffi.CSize) = "sdk_ui_native_create"
+    fn wake(env:std.ffi.Ptr<u8>,obj:std.ffi.Ptr<u8>) = "sdk_ui_wake"
+}
+@export("ANativeActivity_onCreate")
+pub fn native_create(activity:std.ffi.Ptr<u8>,saved:std.ffi.Ptr<u8>,size:std.ffi.CSize) {
+    provide { NativeHost } {NativeHost.create(activity,saved,size)}
+}
+@export("Java_local_blood_sdk_diagnostic_UiTemplateActivity_nativeWake")
+pub fn native_wake(env:std.ffi.Ptr<u8>,obj:std.ffi.Ptr<u8>) {
+    provide { NativeHost } {NativeHost.wake(env,obj)}
+}
+@export("Java_local_blood_sdk_diagnostic_UiLane_nativeContracts")
+pub fn native_contracts(_env:u64,_obj:u64) -> i32 { model_mask() }
+pub fn main() -> u8 {0}
